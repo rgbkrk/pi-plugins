@@ -137,3 +137,22 @@
 	font-size: 0.75rem;
 	cursor: pointer;
 }
+
+.tagToggle {
+	flex: none;
+	padding: 3px 7px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.7rem;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.tagToggle[data-active="true"] {
+	border-color: var(--semantic-color-border-information, #2563eb);
+	color: var(--semantic-color-text-primary);
+}

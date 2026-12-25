@@ -1,3 +1,14 @@
+## [0.2.5]
+
+### Fixed
+
+- Moved full-recording PCM buffering to the server (`sessionId` on `transcribe` + `finish` / `discard`) and capped streamed chunks at 10s (~426 KB base64) so recordings over ~22 seconds never exceed Chord's 1 MiB WebSocket frame limit.
+- Switched RPC calls to `action.overlap` so `finish` never silently returns `busy` while a chunk settles.
+
+### Added
+
+- `<transcript>` toggle in the recording bar (on by default, persisted in `localStorage`) to wrap dictated spans in `<transcript>…</transcript>` so models recognize voice-dictated text.
+
 ## [0.2.4]
 
 ### Fixed

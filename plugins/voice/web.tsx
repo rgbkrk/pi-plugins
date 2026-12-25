@@ -42,6 +42,7 @@ const DictateCommand: Command = {
 type WaveSample = { readonly level: number; readonly speech: boolean };
 
 const POLISH_STORAGE_KEY = "rgbkrk.voice.polishModel";
+const WRAP_TAG_STORAGE_KEY = "rgbkrk.voice.wrapTranscriptTag";
 
 function readSavedPolishModel(): PolishPresetId {
 	try {
@@ -61,6 +62,25 @@ function savePolishModel(model: PolishPresetId): void {
 	}
 }
 
+function readSavedWrapTag(): boolean {
+	try {
+		const saved = window.localStorage.getItem(WRAP_TAG_STORAGE_KEY);
+		if (saved === "false") return false;
+		if (saved === "true") return true;
+	} catch {
+		// Ignore storage access errors.
+	}
+	return true;
+}
+
+function saveWrapTag(wrap: boolean): void {
+	try {
+		window.localStorage.setItem(WRAP_TAG_STORAGE_KEY, String(wrap));
+	} catch {
+		// Ignore storage access errors.
+	}
+}
+
 type LiveVoiceSnapshot = {
 	readonly sessionKey: string | null;
 	readonly state: "idle" | "recording" | "transcribing" | "polishing";
@@ -68,7 +88,9 @@ type LiveVoiceSnapshot = {
 	readonly inFlight: number;
 	readonly bars: readonly WaveSample[];
 	readonly polishModel: PolishPresetId;
+	readonly wrapTag: boolean;
 	readonly onPolishChange: ((model: PolishPresetId) => void) | null;
+	readonly onWrapTagToggle: (() => void) | null;
 	readonly onStop: (() => void) | null;
 	readonly onCancel: (() => void) | null;
 };
@@ -85,7 +107,9 @@ const IDLE_SNAPSHOT: LiveVoiceSnapshot = {
 	inFlight: 0,
 	bars: EMPTY_BARS,
 	polishModel: POLISH_PRESETS[0].id,
+	wrapTag: true,
 	onPolishChange: null,
+	onWrapTagToggle: null,
 	onStop: null,
 	onCancel: null,
 };
@@ -239,11 +263,12 @@ function chunkRms(samples: Float32Array): number {
 
 const PAUSE_FLUSH_MS = 650;
 const MIN_SPEECH_MS = 350;
-const MAX_PHRASE_MS = 12_000;
-const MAX_FULL_PASS_MS = 90_000;
+/** Keep each streamed chunk <= 10s (~426 KB base64), safely under Chord's 1 MiB WebSocket frame cap. */
+const MAX_PHRASE_MS = 10_000;
 const PRE_ROLL_CHUNKS = 3;
 
 type RecorderSession = {
+	readonly sessionId: string;
 	readonly stream: MediaStream;
 	readonly context: AudioContext;
 	readonly source: MediaStreamAudioSourceNode;
@@ -251,9 +276,6 @@ type RecorderSession = {
 	readonly sampleRate: number;
 	preRoll: Float32Array[];
 	phraseChunks: Float32Array[];
-	/** Full continuous audio from first detected speech to Stop, used for Pass 2 clean full-context re-transcription. */
-	fullChunks: Float32Array[];
-	fullMs: number;
 	everHadSpeech: boolean;
 	hasSpeech: boolean;
 	speechMs: number;
@@ -312,6 +334,16 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 							))}
 						</select>
 					</label>
+					<button
+						aria-pressed={snap.wrapTag}
+						className={styles.tagToggle}
+						data-active={snap.wrapTag ? "true" : undefined}
+						onClick={() => snap.onWrapTagToggle?.()}
+						title="Wrap dictated text in <transcript>…</transcript>"
+						type="button"
+					>
+						&lt;transcript&gt;
+					</button>
 					<Button density="compact" hierarchy="tertiary" onClick={() => snap.onCancel?.()}>
 						Esc
 					</Button>
@@ -336,10 +368,14 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const [polishModel, setPolishModel] = useState<PolishPresetId>(() => readSavedPolishModel());
 	const polishModelRef = useRef(polishModel);
 	polishModelRef.current = polishModel;
+	const [wrapTag, setWrapTag] = useState<boolean>(() => readSavedWrapTag());
+	const wrapTagRef = useRef(wrapTag);
+	wrapTagRef.current = wrapTag;
 	const [error, setError] = useState<string | null>(null);
 	const recorderRef = useRef<RecorderSession | null>(null);
 	const queueRef = useRef<Promise<void>>(Promise.resolve());
 	const insertedChunksRef = useRef(0);
+	const streamedTextsRef = useRef<string[]>([]);
 	const inFlightRef = useRef(0);
 	const barsRef = useRef<WaveSample[]>([...EMPTY_BARS]);
 	const elapsedRef = useRef(0);
@@ -353,6 +389,16 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		savePolishModel(next);
 		if (liveSnapshot.state !== "idle") {
 			setLiveSnapshot({ ...liveSnapshot, polishModel: next });
+		}
+	}, []);
+
+	const onWrapTagToggle = useCallback(() => {
+		const next = !wrapTagRef.current;
+		wrapTagRef.current = next;
+		setWrapTag(next);
+		saveWrapTag(next);
+		if (liveSnapshot.state !== "idle") {
+			setLiveSnapshot({ ...liveSnapshot, wrapTag: next });
 		}
 	}, []);
 
@@ -373,16 +419,18 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				inFlight: inFlightRef.current,
 				bars: [...barsRef.current],
 				polishModel: polishModelRef.current,
+				wrapTag: wrapTagRef.current,
 				onPolishChange,
+				onWrapTagToggle,
 				onStop,
 				onCancel,
 			});
 		},
-		[onPolishChange],
+		[onPolishChange, onWrapTagToggle],
 	);
 
 	const enqueueTranscribe = useCallback(
-		(chunks: readonly Float32Array[], sampleRate: number, shortChunk: boolean) => {
+		(sessionId: string, chunks: readonly Float32Array[], sampleRate: number, shortChunk: boolean) => {
 			const pcmBase64 = encodePcm16Base64(chunks, sampleRate, TARGET_SAMPLE_RATE);
 			if (pcmBase64 === "") return;
 			inFlightRef.current += 1;
@@ -391,8 +439,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				try {
 					const { daemon: curDaemon, action: curAction, insert: curInsert } = latestRef.current;
 					if (curDaemon.kind !== "ready") return;
-					const result = await curAction.run((ctx) =>
-						curDaemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
+					const result = await curAction.overlap((ctx) =>
+						curDaemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE, sessionId }, ctx),
 					);
 					if (result.kind === "failed") {
 						setError(result.error);
@@ -401,6 +449,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 					const text = cleanTranscript(result.value.text, shortChunk);
 					if (text !== "") {
 						insertedChunksRef.current += 1;
+						streamedTextsRef.current.push(text);
 						curInsert(text);
 					}
 				} finally {
@@ -439,9 +488,15 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	}, [cleanupRecorder]);
 
 	const cancelRecording = useCallback(() => {
-		cleanupRecorder(true);
+		const rec = cleanupRecorder(true);
 		setState("idle");
 		publish("idle", null, null);
+		if (rec !== null) {
+			const { daemon: curDaemon, action: curAction } = latestRef.current;
+			if (curDaemon.kind === "ready") {
+				void curAction.overlap((ctx) => curDaemon.held.plain.discard({ sessionId: rec.sessionId }, ctx));
+			}
+		}
 	}, [cleanupRecorder, publish]);
 
 	const stopAndTranscribe = useCallback(async () => {
@@ -451,84 +506,63 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			publish("idle", null, null);
 			return;
 		}
-		setState("transcribing");
-		publish("transcribing", null, null);
+		const chosenPolish = polishModelRef.current;
+		const nextPhase = chosenPolish !== "off" ? "polishing" : "transcribing";
+		setState(nextPhase);
+		publish(nextPhase, null, null);
 
-		// Wait for any in-flight live streaming chunks to finish first so undo count is exact.
+		// Wait for all in-flight live streaming chunks so the server buffer & undo count are exact.
 		await queueRef.current;
 
-		// Pass 2: run one clean full-audio Whisper pass over the entire continuous recording (no mid-sentence chunk cuts),
-		// then Pass 3 (optional): send the audio + Whisper draft to the selected LLM polish model.
-		let replacedWithFull = false;
-		let fullPcmBase64 = "";
-		let cleanFull = "";
+		const tailPcmBase64 =
+			rec.hasSpeech && rec.phraseChunks.length > 0
+				? encodePcm16Base64(rec.phraseChunks, rec.sampleRate, TARGET_SAMPLE_RATE)
+				: undefined;
+		const fallbackTranscript = streamedTextsRef.current.join(" ").trim();
 		const { daemon: curDaemon, action: curAction, insert: curInsert, composerActions: curComposer } = latestRef.current;
 
-		if (rec.everHadSpeech && rec.fullChunks.length > 0 && rec.fullMs <= MAX_FULL_PASS_MS) {
-			fullPcmBase64 = encodePcm16Base64(rec.fullChunks, rec.sampleRate, TARGET_SAMPLE_RATE);
-			if (fullPcmBase64 !== "" && curDaemon.kind === "ready") {
-				const fullResult = await curAction.run((ctx) =>
-					curDaemon.held.plain.transcribe({ pcmBase64: fullPcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
-				);
-				if (fullResult.kind === "done") {
-					cleanFull = cleanTranscript(fullResult.value.text, false);
-					if (cleanFull !== "") {
-						for (let i = 0; i < insertedChunksRef.current; i += 1) {
-							curComposer.undo();
-						}
-						curInsert(cleanFull);
-						insertedChunksRef.current = 1;
-						replacedWithFull = true;
-					}
-				}
-			}
-		} else if (rec.hasSpeech && rec.speechMs >= MIN_SPEECH_MS && rec.phraseChunks.length > 0) {
-			enqueueTranscribe(rec.phraseChunks, rec.sampleRate, rec.speechMs < 1_000);
-			await queueRef.current;
-		}
-
-		// Optional LLM audio/transcript polish pass (Gemini Flash Lite / Inkling Small / Inkling 2 Mini).
-		const chosenPolish = polishModelRef.current;
-		if (chosenPolish !== "off" && cleanFull !== "" && curDaemon.kind === "ready") {
-			setState("polishing");
-			publish("polishing", null, null);
-			const polishResult = await curAction.run((ctx) =>
-				curDaemon.held.plain.polish(
+		let finalText = fallbackTranscript;
+		if ((rec.everHadSpeech || tailPcmBase64) && curDaemon.kind === "ready") {
+			const finishResult = await curAction.overlap((ctx) =>
+				curDaemon.held.plain.finish(
 					{
-						transcript: cleanFull,
-						pcmBase64: fullPcmBase64 || undefined,
-						sampleRate: fullPcmBase64 ? TARGET_SAMPLE_RATE : undefined,
+						sessionId: rec.sessionId,
+						tailPcmBase64: tailPcmBase64 || undefined,
+						sampleRate: TARGET_SAMPLE_RATE,
 						model: chosenPolish,
+						fallbackTranscript: fallbackTranscript || undefined,
 					},
 					ctx,
 				),
 			);
-			if (polishResult.kind === "done") {
-				if (polishResult.value.polished && polishResult.value.text.trim() !== "") {
-					const polishedText = polishResult.value.text.trim();
-					if (polishedText !== cleanFull) {
-						for (let i = 0; i < insertedChunksRef.current; i += 1) {
-							curComposer.undo();
-						}
-						curInsert(polishedText);
-						insertedChunksRef.current = 1;
-					}
-				} else if (polishResult.value.error) {
-					setError(`Polish skipped: ${polishResult.value.error}`);
+			if (finishResult.kind === "done") {
+				const cleaned = cleanTranscript(finishResult.value.text, false);
+				if (cleaned !== "") finalText = cleaned;
+				if (!finishResult.value.polished && finishResult.value.error) {
+					setError(`Polish skipped: ${finishResult.value.error}`);
 				}
-			} else if (polishResult.kind === "failed") {
-				setError(`Polish failed: ${polishResult.error}`);
+			} else if (finishResult.kind === "failed") {
+				setError(`Polish failed: ${finishResult.error}`);
 			}
+		}
+
+		if (finalText !== "") {
+			const formatted = wrapTagRef.current ? `<transcript>${finalText}</transcript>` : finalText;
+			for (let i = 0; i < insertedChunksRef.current; i += 1) {
+				curComposer.undo();
+			}
+			curInsert(formatted);
+			insertedChunksRef.current = 1;
 		}
 
 		setState("idle");
 		publish("idle", null, null);
-		if (replacedWithFull || insertedChunksRef.current > 0) {
+		if (finalText !== "" || insertedChunksRef.current > 0) {
 			focus();
 		} else {
 			setError((cur) => cur ?? t("noSpeech"));
 		}
-	}, [cleanupRecorder, enqueueTranscribe, focus, publish, t]);
+	}, [cleanupRecorder, focus, publish, t]);
 
 	useEffect(() => {
 		if (state !== "recording") return;
@@ -543,6 +577,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const startRecording = useCallback(async () => {
 		setError(null);
 		insertedChunksRef.current = 0;
+		streamedTextsRef.current = [];
 		barsRef.current = [...EMPTY_BARS];
 		elapsedRef.current = 0;
 		if (!navigator.mediaDevices?.getUserMedia) {
@@ -555,6 +590,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			const source = context.createMediaStreamSource(stream);
 			const processor = context.createScriptProcessor(4096, 1, 1);
 			const rec: RecorderSession = {
+				sessionId: crypto.randomUUID(),
 				stream,
 				context,
 				source,
@@ -562,8 +598,6 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				sampleRate: context.sampleRate,
 				preRoll: [],
 				phraseChunks: [],
-				fullChunks: [],
-				fullMs: 0,
 				everHadSpeech: false,
 				hasSpeech: false,
 				speechMs: 0,
@@ -589,11 +623,6 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				barsRef.current = [...barsRef.current.slice(1), { level, speech: isSpeech }];
 				publish("recording", onStop, onCancel);
 
-				if (rec.everHadSpeech && rec.fullMs <= MAX_FULL_PASS_MS) {
-					rec.fullChunks.push(copy);
-					rec.fullMs += chunkMs;
-				}
-
 				if (!rec.hasSpeech) {
 					if (!isSpeech) {
 						rec.noiseFloor = rec.noiseFloor * 0.92 + rms * 0.08;
@@ -601,12 +630,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 						if (rec.preRoll.length > PRE_ROLL_CHUNKS) rec.preRoll.shift();
 						return;
 					}
-					// Speech just started: include pre-roll so the opening syllable isn't clipped.
-					if (!rec.everHadSpeech) {
-						rec.everHadSpeech = true;
-						rec.fullChunks = [...rec.preRoll, copy];
-						rec.fullMs = (rec.preRoll.length + 1) * chunkMs;
-					}
+					rec.everHadSpeech = true;
 					rec.hasSpeech = true;
 					rec.phraseChunks = [...rec.preRoll, copy];
 					rec.preRoll = [];
@@ -633,9 +657,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 					rec.speechMs = 0;
 					rec.phraseMs = 0;
 					rec.silenceMs = 0;
-					// Ignore tiny <350ms breath/click blips so Whisper doesn't hallucinate stray words.
 					if (spokenMs >= MIN_SPEECH_MS) {
-						enqueueTranscribe(toFlush, rec.sampleRate, spokenMs < 1_000);
+						enqueueTranscribe(rec.sessionId, toFlush, rec.sampleRate, spokenMs < 1_000);
 					}
 				}
 			};

@@ -97,7 +97,7 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 	return async (
 		args: {
 			readonly transcript: string;
-			readonly pcmBase64?: string | undefined;
+			readonly pcm?: Int16Array | undefined;
 			readonly sampleRate?: number | undefined;
 			readonly model?: string | undefined;
 		},
@@ -115,14 +115,8 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 		const wantsAudio = preset ? preset.audio : /gemini|inkling-small/i.test(model);
 
 		let wavBase64: string | undefined;
-		if (wantsAudio && args.pcmBase64 && args.sampleRate) {
-			const raw = Buffer.from(args.pcmBase64, "base64");
-			const count = Math.floor(raw.byteLength / 2);
-			if (count > 0) {
-				const pcm = new Int16Array(count);
-				for (let i = 0; i < count; i += 1) pcm[i] = raw.readInt16LE(i * 2);
-				wavBase64 = encodeWav(pcm, args.sampleRate).toString("base64");
-			}
+		if (wantsAudio && args.pcm && args.pcm.length > 0 && args.sampleRate) {
+			wavBase64 = encodeWav(args.pcm, args.sampleRate).toString("base64");
 		}
 
 		const resolved = await resolveModelCall(model, ctx);
