@@ -1,0 +1,76 @@
+/* Composer dictation button, recording indicator, and error pill using Elanor's semantic tokens. */
+
+.wrap {
+	position: relative;
+	display: inline-flex;
+	align-items: center;
+}
+
+.recording {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding-block: 4px;
+	padding-inline: 10px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid #dc2626;
+	border-radius: var(--semantic-dimension-radius-full, 9999px);
+	background:
+		linear-gradient(rgba(220, 38, 38, 0.14), rgba(220, 38, 38, 0.14)),
+		var(--semantic-color-background-surface);
+	color: #dc2626;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+.pulse {
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 9999px;
+	background: #dc2626;
+	animation: voicePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes voicePulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.35;
+		transform: scale(0.8);
+	}
+}
+
+.transcribing {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding-block: 4px;
+	padding-inline: 10px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-full, 9999px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: nowrap;
+}
+
+.errorPill {
+	position: absolute;
+	inset-block-end: calc(100% + 6px);
+	inset-inline-end: 0;
+	z-index: 40;
+	max-inline-size: 280px;
+	padding: 6px 10px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid #dc2626;
+	border-radius: var(--semantic-dimension-radius-small, 8px);
+	background: var(--semantic-color-background-surface);
+	color: #dc2626;
+	box-shadow: var(--semantic-shadow-popup);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: normal;
+	cursor: pointer;
+}

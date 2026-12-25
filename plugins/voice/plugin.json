@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.voice",
+	"version": "0.1.0",
+	"title": "Voice",
+	"description": "Local voice dictation (Whisper STT) in the session composer and read-aloud (Kokoro TTS) on assistant messages via your local voiced daemon.",
+	"icon": "forum",
+	"requires": ["pi.transcript"]
+}

@@ -1,0 +1,5 @@
+{
+ "name":"rgbkrk.inline-images", "title":"Inline images", "version":"0.1.0",
+ "description":"Show pictures returned by tools directly in the conversation, with full-size links.",
+ "icon":"image", "requires":["pi.transcript","pi.sessions","pi.harness"]
+}

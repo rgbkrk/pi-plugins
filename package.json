@@ -1,13 +1,14 @@
 {
 	"name": "rgbkrk-pi-plugins",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"type": "module",
 	"chord": {
 		"plugins": ["plugins/*"]
 	},
 	"exports": {
 		"./add-to-chat/contract": "./plugins/add-to-chat/contract.ts",
-		"./page-annotate/contract": "./plugins/page-annotate/contract.ts"
+		"./page-annotate/contract": "./plugins/page-annotate/contract.ts",
+		"./voice/contract": "./plugins/voice/contract.ts"
 	},
 	"engines": {
 		"node": ">=26.15.1"
