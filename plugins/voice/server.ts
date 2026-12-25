@@ -2,7 +2,8 @@
 // full-audio pass + LLM polish).
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/pi-roam/v1";
-import { VoiceDaemon } from "./contract.ts";
+import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
+import { VoiceDaemon, VoicePolishModel } from "./contract.ts";
 import { speakText, streamTranscribe } from "./daemon-client.ts";
 import { createPolisher } from "./polish.ts";
 
@@ -51,7 +52,8 @@ function bufferToInt16(raw: Buffer): Int16Array {
 	return pcm;
 }
 
-export default defineFacet((host) => {
+export default defineFacet((host, self) => {
+	self.contribute(Preferences, [VoicePolishModel]);
 	host.serve(
 		VoiceDaemon,
 		(_params, _principal, _admission, self) => {

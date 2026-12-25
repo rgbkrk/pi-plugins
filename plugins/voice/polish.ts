@@ -46,7 +46,7 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 		const defs = definitions.value;
 		return runtime.value.host.root(async (serverCtx) => {
 			const things = await serverCtx.get(Things, {});
-			const list = await serverCtx.get(SessionModels, { workspace: PI_WORKSPACE });
+			const list = await serverCtx.get(SessionModels, { workspace: PI_WORKSPACE, agents: "new" });
 			await until(list.complete, (complete) => complete, serverCtx);
 
 			for (const providerId of list.providers.value) {
@@ -57,11 +57,18 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 					await watch.stop();
 					if (!hasModel) continue;
 
-					const kind = await things.kindOf({ thing: providerId }, serverCtx);
-					const defSource = kind === null ? undefined : defs.get(kind)?.value;
-					const def = (await defSource?.definition(providerId, modelId as ModelId, serverCtx)) as
+					let def = (await list
+						.definition({ provider: providerId, model: modelId as ModelId }, serverCtx)
+						.catch(() => undefined)) as
 						| { api?: string; baseUrl?: string; headers?: Record<string, string> }
 						| undefined;
+					if (def === undefined) {
+						const kind = await things.kindOf({ thing: providerId }, serverCtx);
+						const defSource = kind === null ? undefined : defs.get(kind)?.value;
+						def = (await defSource?.definition(providerId, modelId as ModelId, serverCtx)) as
+							| { api?: string; baseUrl?: string; headers?: Record<string, string> }
+							| undefined;
+					}
 
 					const authorized = await ref.authorize({ model: modelId as ModelId }, serverCtx);
 					const baseUrl = (authorized.auth.baseUrl ?? def?.baseUrl ?? "").replace(/\/+$/, "");

@@ -1,22 +1,34 @@
 // The Voice plugin's web facet:
 // 1. Composer dictation button (`slot: "controls"`, + ⌘K "Dictate (Voice)" command) with cached MediaStream reuse
-//    (avoids repeated WKWebView permission prompts) and pause-chunked live streaming via warm `voice serve`.
-// 2. Live scrolling waveform bar (`slot: "below"`) right in the composer area while recording/transcribing.
-// 3. Read-aloud button in `AnswerFoot`: sends any finished assistant answer to `voice serve` Kokoro TTS.
+//    (avoids repeated WKWebView permission prompts), pause-chunked live streaming via warm `voice serve`, and
+//    server-buffered full-audio + LLM polish on Stop.
+// 2. Minimal live scrolling waveform bar (`slot: "below"`) in the composer area while recording/polishing.
+// 3. Dedicated `VoiceTranscriptMention` chip UI in the composer & sent messages (expands to `<transcript>` for agents).
+// 4. Settings preference (`VoicePolishModel`) in Pi Roam Preferences so no extra controls clutter the recording bar.
+// 5. Read-aloud button in `AnswerFoot` backed by `voice serve` Kokoro TTS.
 
-import { Button, Composer, IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { Button, Chip, Composer, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
+	CloseIcon,
 	type Command,
 	Components,
 	command,
 	componentOf,
+	createPortal,
 	StopCircleIcon,
 	useAction,
 	useCommand,
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
+import { type ChipProps, type LookProps, type MentionChip, mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
+import {
+	PreferenceChoice,
+	type PreferenceControlProps,
+	preferenceView,
+	usePreference,
+} from "@earendil-works/pi-roam/v1/web/preferences";
 import {
 	AnswerFoot,
 	type AnswerFootProps,
@@ -24,7 +36,14 @@ import {
 	composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { POLISH_PRESETS, type PolishPresetId, VoiceDaemon } from "./contract.ts";
+import {
+	formatTranscriptChipLabel,
+	POLISH_PRESETS,
+	VoiceDaemon,
+	VoicePolishModel,
+	VoiceTranscriptMention,
+	type VoiceTranscriptSubject,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import { voicePlugin } from "./plugin.ts";
 import styles from "./voice.module.css";
@@ -41,56 +60,12 @@ const DictateCommand: Command = {
 
 type WaveSample = { readonly level: number; readonly speech: boolean };
 
-const POLISH_STORAGE_KEY = "rgbkrk.voice.polishModel";
-const WRAP_TAG_STORAGE_KEY = "rgbkrk.voice.wrapTranscriptTag";
-
-function readSavedPolishModel(): PolishPresetId {
-	try {
-		const saved = window.localStorage.getItem(POLISH_STORAGE_KEY);
-		if (saved && POLISH_PRESETS.some((p) => p.id === saved)) return saved as PolishPresetId;
-	} catch {
-		// Ignore storage access errors.
-	}
-	return POLISH_PRESETS[0].id;
-}
-
-function savePolishModel(model: PolishPresetId): void {
-	try {
-		window.localStorage.setItem(POLISH_STORAGE_KEY, model);
-	} catch {
-		// Ignore storage access errors.
-	}
-}
-
-function readSavedWrapTag(): boolean {
-	try {
-		const saved = window.localStorage.getItem(WRAP_TAG_STORAGE_KEY);
-		if (saved === "false") return false;
-		if (saved === "true") return true;
-	} catch {
-		// Ignore storage access errors.
-	}
-	return true;
-}
-
-function saveWrapTag(wrap: boolean): void {
-	try {
-		window.localStorage.setItem(WRAP_TAG_STORAGE_KEY, String(wrap));
-	} catch {
-		// Ignore storage access errors.
-	}
-}
-
 type LiveVoiceSnapshot = {
 	readonly sessionKey: string | null;
 	readonly state: "idle" | "recording" | "transcribing" | "polishing";
 	readonly elapsed: number;
 	readonly inFlight: number;
 	readonly bars: readonly WaveSample[];
-	readonly polishModel: PolishPresetId;
-	readonly wrapTag: boolean;
-	readonly onPolishChange: ((model: PolishPresetId) => void) | null;
-	readonly onWrapTagToggle: (() => void) | null;
 	readonly onStop: (() => void) | null;
 	readonly onCancel: (() => void) | null;
 };
@@ -106,10 +81,6 @@ const IDLE_SNAPSHOT: LiveVoiceSnapshot = {
 	elapsed: 0,
 	inFlight: 0,
 	bars: EMPTY_BARS,
-	polishModel: POLISH_PRESETS[0].id,
-	wrapTag: true,
-	onPolishChange: null,
-	onWrapTagToggle: null,
 	onStop: null,
 	onCancel: null,
 };
@@ -161,6 +132,24 @@ function muteMicStream(stream: MediaStream): void {
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, DictateCommand);
+	mentionType(self, VoiceTranscriptMention, {
+		title: messages.message("transcriptTitle"),
+		icon: MicSvg,
+		chip: VoiceTranscriptChip,
+		look: {
+			shows: () => true,
+			component: VoiceTranscriptLook,
+		},
+		describe: () => messages.message("transcriptDescribe"),
+		dragText: (subject) => subject.text,
+	});
+	preferenceView(self, {
+		preference: VoicePolishModel,
+		title: messages.message("prefPolishTitle"),
+		group: messages.message("prefGroup"),
+		description: messages.message("prefPolishHint"),
+		component: PolishModelPicker,
+	});
 	composerPart(self, {
 		slot: "controls",
 		part: voicePlugin.id("dictate"),
@@ -173,6 +162,20 @@ export default defineFacet((_host, self) => {
 	});
 	self.contribute(Components, [componentOf(AnswerFoot, VoiceAnswerFoot, { replaces: true })]);
 });
+
+/** Settings control for picking the post-recording polish model. */
+function PolishModelPicker(named: PreferenceControlProps) {
+	const [model, set] = usePreference(VoicePolishModel);
+	return (
+		<PreferenceChoice
+			data={{ "data-preference-choice": VoicePolishModel.name }}
+			onPick={set}
+			options={POLISH_PRESETS.map((preset) => ({ value: preset.id, label: preset.label }))}
+			value={model}
+			{...named}
+		/>
+	);
+}
 
 /** Crisp 18px microphone SVG matching Elanor's icon sizing. */
 function MicSvg() {
@@ -194,6 +197,69 @@ function SpeakerSvg() {
 			<path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
 			<path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
 		</svg>
+	);
+}
+
+/** Dedicated chip UI for dictated transcripts in the composer and sent messages. */
+function VoiceTranscriptChip({ subject, WithTooltip }: ChipProps<VoiceTranscriptSubject>) {
+	const label = formatTranscriptChipLabel(subject.text);
+	const tooltip = subject.text.trim().slice(0, 480);
+	return (
+		<WithTooltip
+			render={
+				<Chip.Root
+					data-chip-kind="mention"
+					data-mention-type={VoiceTranscriptMention.name}
+					data-voice-transcript-chip=""
+					density="compact"
+					semantic="information"
+					variant="soft"
+				/>
+			}
+			tooltip={tooltip}
+		>
+			<Chip.Icon>
+				<MicSvg />
+			</Chip.Icon>
+			<Chip.Label>{label}</Chip.Label>
+		</WithTooltip>
+	);
+}
+
+/** Quick-look dialog when clicking a sent voice transcript chip in the chat. */
+function VoiceTranscriptLook({ subject, ended }: LookProps<VoiceTranscriptSubject>) {
+	const { t } = useMessages(messages);
+	useEffect(() => {
+		const onKey = (event: globalThis.KeyboardEvent) => {
+			if (event.key === "Escape") ended("closed");
+		};
+		window.addEventListener("keydown", onKey);
+		return () => window.removeEventListener("keydown", onKey);
+	}, [ended]);
+	return createPortal(
+		<div
+			className={styles.lookBackdrop}
+			data-voice-transcript-look=""
+			onMouseDown={(event) => {
+				event.stopPropagation();
+				if (event.target === event.currentTarget) ended("closed");
+			}}
+			role="presentation"
+		>
+			<div aria-label={t("transcriptTitle")} className={styles.lookCard} role="dialog">
+				<div className={styles.lookHeader}>
+					<span className={styles.lookTitle}>
+						<MicSvg />
+						{t("transcriptTitle")}
+					</span>
+					<IconButton aria-label={t("close")} hierarchy="tertiary" onClick={() => ended("closed")}>
+						<CloseIcon />
+					</IconButton>
+				</div>
+				<p className={styles.lookText}>{subject.text}</p>
+			</div>
+		</div>,
+		document.body,
 	);
 }
 
@@ -289,7 +355,7 @@ function whereKey(where: ComposerButtonProps["where"]): string {
 	return `${where.workspace}:${where.session ?? ""}:${where.conversation ?? ""}`;
 }
 
-/** Live waveform strip rendered in the composer's `below` slot while recording or finishing transcription. */
+/** Minimal live waveform strip rendered in the composer's `below` slot while recording or polishing. */
 function DictateWaveformBar({ where }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const snap = useSyncExternalStore(subscribeLive, getLiveSnapshot);
@@ -319,31 +385,6 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 			) : null}
 			{snap.state === "recording" ? (
 				<div className={styles.waveActions}>
-					<label className={styles.polishGroup}>
-						<span className={styles.polishLabel}>Polish on stop:</span>
-						<select
-							aria-label="Polish on stop"
-							className={styles.polishSelect}
-							onChange={(event) => snap.onPolishChange?.(event.target.value as PolishPresetId)}
-							value={snap.polishModel}
-						>
-							{POLISH_PRESETS.map((preset) => (
-								<option key={preset.id} value={preset.id}>
-									{preset.label}
-								</option>
-							))}
-						</select>
-					</label>
-					<button
-						aria-pressed={snap.wrapTag}
-						className={styles.tagToggle}
-						data-active={snap.wrapTag ? "true" : undefined}
-						onClick={() => snap.onWrapTagToggle?.()}
-						title="Wrap dictated text in <transcript>…</transcript>"
-						type="button"
-					>
-						&lt;transcript&gt;
-					</button>
 					<Button density="compact" hierarchy="tertiary" onClick={() => snap.onCancel?.()}>
 						Esc
 					</Button>
@@ -356,21 +397,16 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 	);
 }
 
-/** Composer mic button with 2-pass dictation: live pause-chunked streaming + full-audio cleanup pass on Stop. */
+/** Composer mic button with live pause-chunked streaming + full-audio LLM polish into a voice transcript chip. */
 function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const myKey = whereKey(where);
 	const composerActions = Composer.useActions();
 	const daemon = useHeld(VoiceDaemon, PARAMS, NO_READ);
 	const action = useAction(daemon.kind === "ready" ? daemon.held : undefined);
+	const [polishModel] = usePreference(VoicePolishModel);
 
 	const [state, setState] = useState<"idle" | "recording" | "transcribing" | "polishing">("idle");
-	const [polishModel, setPolishModel] = useState<PolishPresetId>(() => readSavedPolishModel());
-	const polishModelRef = useRef(polishModel);
-	polishModelRef.current = polishModel;
-	const [wrapTag, setWrapTag] = useState<boolean>(() => readSavedWrapTag());
-	const wrapTagRef = useRef(wrapTag);
-	wrapTagRef.current = wrapTag;
 	const [error, setError] = useState<string | null>(null);
 	const recorderRef = useRef<RecorderSession | null>(null);
 	const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -380,27 +416,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const barsRef = useRef<WaveSample[]>([...EMPTY_BARS]);
 	const elapsedRef = useRef(0);
 
-	const latestRef = useRef({ daemon, action, insert, composerActions, t, myKey });
-	latestRef.current = { daemon, action, insert, composerActions, t, myKey };
-
-	const onPolishChange = useCallback((next: PolishPresetId) => {
-		polishModelRef.current = next;
-		setPolishModel(next);
-		savePolishModel(next);
-		if (liveSnapshot.state !== "idle") {
-			setLiveSnapshot({ ...liveSnapshot, polishModel: next });
-		}
-	}, []);
-
-	const onWrapTagToggle = useCallback(() => {
-		const next = !wrapTagRef.current;
-		wrapTagRef.current = next;
-		setWrapTag(next);
-		saveWrapTag(next);
-		if (liveSnapshot.state !== "idle") {
-			setLiveSnapshot({ ...liveSnapshot, wrapTag: next });
-		}
-	}, []);
+	const latestRef = useRef({ daemon, action, insert, composerActions, t, myKey, polishModel });
+	latestRef.current = { daemon, action, insert, composerActions, t, myKey, polishModel };
 
 	const publish = useCallback(
 		(
@@ -418,15 +435,11 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				elapsed: elapsedRef.current,
 				inFlight: inFlightRef.current,
 				bars: [...barsRef.current],
-				polishModel: polishModelRef.current,
-				wrapTag: wrapTagRef.current,
-				onPolishChange,
-				onWrapTagToggle,
 				onStop,
 				onCancel,
 			});
 		},
-		[onPolishChange, onWrapTagToggle],
+		[],
 	);
 
 	const enqueueTranscribe = useCallback(
@@ -472,7 +485,6 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		} catch {
 			// Ignore disconnect errors during teardown.
 		}
-		// Keep the stream cached and muted so WKWebView does not re-prompt for permission on the next click.
 		muteMicStream(rec.stream);
 		void rec.context.close().catch(() => {});
 		return rec;
@@ -506,12 +518,17 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			publish("idle", null, null);
 			return;
 		}
-		const chosenPolish = polishModelRef.current;
+		const {
+			daemon: curDaemon,
+			action: curAction,
+			insert: curInsert,
+			composerActions: curComposer,
+			polishModel: chosenPolish,
+		} = latestRef.current;
 		const nextPhase = chosenPolish !== "off" ? "polishing" : "transcribing";
 		setState(nextPhase);
 		publish(nextPhase, null, null);
 
-		// Wait for all in-flight live streaming chunks so the server buffer & undo count are exact.
 		await queueRef.current;
 
 		const tailPcmBase64 =
@@ -519,7 +536,6 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				? encodePcm16Base64(rec.phraseChunks, rec.sampleRate, TARGET_SAMPLE_RATE)
 				: undefined;
 		const fallbackTranscript = streamedTextsRef.current.join(" ").trim();
-		const { daemon: curDaemon, action: curAction, insert: curInsert, composerActions: curComposer } = latestRef.current;
 
 		let finalText = fallbackTranscript;
 		if ((rec.everHadSpeech || tailPcmBase64) && curDaemon.kind === "ready") {
@@ -547,11 +563,17 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		}
 
 		if (finalText !== "") {
-			const formatted = wrapTagRef.current ? `<transcript>${finalText}</transcript>` : finalText;
+			const chip: MentionChip = {
+				kind: "mention",
+				id: crypto.randomUUID(),
+				type: VoiceTranscriptMention.name,
+				subject: { text: finalText },
+				label: formatTranscriptChipLabel(finalText),
+			};
 			for (let i = 0; i < insertedChunksRef.current; i += 1) {
 				curComposer.undo();
 			}
-			curInsert(formatted);
+			curInsert([chip]);
 			insertedChunksRef.current = 1;
 		}
 
@@ -618,7 +640,6 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				const threshold = Math.max(0.015, rec.noiseFloor * 2.8);
 				const isSpeech = rms >= threshold;
 
-				// Push normalized bar height (log-boosted so normal speech fills the waveform cleanly).
 				const level = Math.min(1, Math.sqrt(rms * 14));
 				barsRef.current = [...barsRef.current.slice(1), { level, speech: isSpeech }];
 				publish("recording", onStop, onCancel);

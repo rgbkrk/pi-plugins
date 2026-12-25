@@ -1,4 +1,4 @@
-/* Composer dictation button, live waveform bar in the composer area, and error pill using Elanor's semantic tokens. */
+/* Composer dictation button, minimal live waveform bar, error pill, and voice transcript quick-look. */
 
 .wrap {
 	position: relative;
@@ -27,7 +27,7 @@
 	cursor: pointer;
 }
 
-/* Live waveform bar shown in the composer's `below` slot while recording or finishing transcription. */
+/* Live waveform bar shown in the composer's `below` slot while recording or finishing transcription/polish. */
 .waveBar {
 	inline-size: 100%;
 	display: flex;
@@ -111,48 +111,50 @@
 	flex: none;
 }
 
-.polishGroup {
+.lookBackdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--semantic-dimension-space-padding-medium, 16px);
+	background: var(--semantic-color-background-backdrop, rgb(0 0 0 / 0.25));
+}
+
+.lookCard {
+	inline-size: min(520px, 100%);
+	max-block-size: min(72dvh, 520px);
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small, 10px);
+	padding: var(--semantic-dimension-space-padding-medium, 16px);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.lookHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.lookTitle {
 	display: inline-flex;
 	align-items: center;
-	gap: 4px;
-	flex: none;
+	gap: 6px;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
 }
 
-.polishLabel {
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 0.75rem;
-	white-space: nowrap;
-}
-
-.polishSelect {
-	flex: none;
-	max-inline-size: 168px;
-	padding: 3px 6px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small, 6px);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-size: 0.75rem;
-	cursor: pointer;
-}
-
-.tagToggle {
-	flex: none;
-	padding: 3px 7px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small, 6px);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-	font-size: 0.7rem;
-	cursor: pointer;
-	white-space: nowrap;
-}
-
-.tagToggle[data-active="true"] {
-	border-color: var(--semantic-color-border-information, #2563eb);
-	color: var(--semantic-color-text-primary);
+.lookText {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	white-space: pre-wrap;
+	word-break: break-word;
 }

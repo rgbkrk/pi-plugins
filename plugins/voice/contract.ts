@@ -1,6 +1,7 @@
-// The Voice plugin's shared contract: server remote object bridging the browser to local `voice` + LLM polish.
+// The Voice plugin's shared contract: server remote object, polish preference, and voice transcript mention chip.
 
-import { bool, int, method, obj, opt, PersonId, Server, str } from "@earendil-works/pi-roam/v1";
+import { bool, int, method, obj, oneOf, opt, PersonId, Server, type Static, str } from "@earendil-works/pi-roam/v1";
+import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { voicePlugin } from "./plugin.ts";
 
 /** Maximum base64 PCM chunk accepted per RPC call (kept safely under Chord's 1 MiB WebSocket frame cap). */
@@ -8,13 +9,41 @@ export const MAX_CHUNK_BASE64 = 750_000;
 
 /** Curated fast/cheap post-recording polish presets available on Kilo Gateway. */
 export const POLISH_PRESETS = [
-	{ id: "google/gemini-2.5-flash-lite", label: "Gemini Flash Lite (audio)", audio: true },
+	{ id: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite (audio)", audio: true },
 	{ id: "thinkingmachines/inkling-small", label: "Inkling Small (audio)", audio: true },
 	{ id: "thinkingmachines/inkling-2-mini", label: "Inkling 2 Mini (text)", audio: false },
 	{ id: "off", label: "Off (Whisper only)", audio: false },
 ] as const;
 
 export type PolishPresetId = (typeof POLISH_PRESETS)[number]["id"];
+
+/** User preference in Pi Roam Settings for which model polishes dictation on Stop. */
+export const VoicePolishModel = voicePlugin.preference<PolishPresetId>("polish-model", {
+	version: 1,
+	schema: oneOf(
+		"google/gemini-2.5-flash-lite",
+		"thinkingmachines/inkling-small",
+		"thinkingmachines/inkling-2-mini",
+		"off",
+	),
+	default: "google/gemini-2.5-flash-lite",
+});
+
+/** Subject carried by a voice transcript chip in the composer and sent messages. */
+export const VoiceTranscriptSubject = obj({
+	text: str({ min: 1, max: 32_000 }),
+});
+export type VoiceTranscriptSubject = Static<typeof VoiceTranscriptSubject>;
+
+/** Mention type giving dictated transcripts their own dedicated chip UI and `<transcript>` agent expansion. */
+export const VoiceTranscriptMention = defineMentionType(voicePlugin.id("transcript"), VoiceTranscriptSubject);
+
+/** Concise one-line label for a voice transcript chip. */
+export function formatTranscriptChipLabel(text: string): string {
+	const single = text.replace(/\s+/g, " ").trim();
+	if (single.length <= 56) return single;
+	return `${single.slice(0, 55)}…`;
+}
 
 /** Server remote object for local Whisper STT, Kokoro TTS, and server-buffered 2-pass LLM polish. */
 export const VoiceDaemon = voicePlugin.remote("daemon", {

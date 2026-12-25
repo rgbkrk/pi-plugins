@@ -1,3 +1,14 @@
+## [0.2.6]
+
+### Fixed
+
+- Fixed `SessionModels` lookup (`{ workspace: PI_WORKSPACE, agents: "new" }`) so LLM audio+transcript polishing runs cleanly.
+
+### Changed
+
+- Removed extra controls from the live recording bar (now purely timer + waveform + Esc/Stop) and moved the polish model selector into Pi Roam Preferences (**Voice → Dictation polish model**).
+- Replaced raw `<transcript>…</transcript>` text in the composer with a dedicated **`rgbkrk.voice.transcript`** mention chip (`[🎙️ …]`) with hover preview, click-to-read quick-look dialog, and `<transcript>` worker expansion for agents.
+
 ## [0.2.5]
 
 ### Fixed
