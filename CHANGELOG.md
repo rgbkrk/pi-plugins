@@ -1,3 +1,14 @@
+## [0.3.2]
+
+### Fixed
+
+- Fixed `Decoration.Range.empty` (undefined in Wordgard 0.8.0) → `Decoration.Range.none`, which caused the `r.empty` crash on editor mount.
+- Fixed Wordgard unmount teardown (`wg.destroy()` → `wg.dom.remove()`).
+
+### Added
+
+- Real DOM mount test (`plugins/composer/test/editor-mount.test.ts`) verifying `Wordgard.create`, `[data-wg-dictated]`, atomic range splicing, `[data-wg-polished]` shimmer decorations, `docToSendParts`, and clean teardown.
+
 ## [0.3.1]
 
 ### Fixed

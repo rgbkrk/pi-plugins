@@ -93,11 +93,11 @@ export const flashRangeField = GardState.Field.define<{ readonly from: number; r
 /** Decoration source that wraps the active flash range in `<span data-wg-polished="">`. */
 export const flashDecoration = Decoration.Range.source.of((state) => {
 	const range = state.field(flashRangeField);
-	if (range === null || range.from >= range.to) return Decoration.Range.empty;
+	if (range === null || range.from >= range.to) return Decoration.Range.none;
 	const docLen = state.doc.length;
 	const from = Math.max(0, Math.min(docLen, range.from));
 	const to = Math.max(from, Math.min(docLen, range.to));
-	if (from >= to) return Decoration.Range.empty;
+	if (from >= to) return Decoration.Range.none;
 	return Decoration.Range.set([
 		[
 			Decoration.Range.wrapper("span", {

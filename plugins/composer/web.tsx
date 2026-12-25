@@ -364,7 +364,7 @@ export function WordgardComposer(props: ComposerProps) {
 				window.clearTimeout(flashTimerRef.current);
 				flashTimerRef.current = null;
 			}
-			wg.destroy();
+			wg.dom.remove();
 			editorRef.current = null;
 		};
 		// biome-ignore lint/correctness/useExhaustiveDependencies: editor mounts once per composer instance.
