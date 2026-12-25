@@ -67,8 +67,27 @@ export const VoiceDaemon = voicePlugin.remote("daemon", {
 			obj({ text: str() }),
 		),
 		/**
-		 * Finishes a buffered recording session: appends any final tail chunk, runs a single full-audio Whisper pass
-		 * over the concatenated PCM, and optionally runs the selected LLM audio+transcript polish model.
+		 * Rolling checkpoint during a long recording: polishes the unpolished PCM chunks accumulated since the last
+		 * checkpoint (at a sentence boundary), caches the polished segment on the server, and returns the combined
+		 * polished text so far.
+		 */
+		checkpoint: method(
+			obj({
+				sessionId: str({ min: 1, max: 64 }),
+				sampleRate: int(),
+				model: opt(str({ max: 128 })),
+				fallbackSegment: opt(str({ max: 16_000 })),
+				recentContext: opt(str({ max: 2_000 })),
+			}),
+			obj({
+				text: str(),
+				polished: bool(),
+				error: opt(str()),
+			}),
+		),
+		/**
+		 * Finishes a buffered recording session: appends any final tail chunk, polishes only the remaining unpolished
+		 * audio since the last checkpoint, and returns the full combined transcript.
 		 */
 		finish: method(
 			obj({

@@ -1,3 +1,9 @@
+## [0.2.9]
+
+### Added
+
+- Rolling sentence-boundary polish during longer dictations (`VoiceDaemon.checkpoint`): once ≥15s of unpolished speech hits a sentence boundary (or at a 25s cap), the server polishes that segment with conversation + prior-segment continuity context, swaps it smoothly into the composer with the settle wobble, and leaves only the final few seconds to polish on Stop.
+
 ## [0.2.8]
 
 ### Added

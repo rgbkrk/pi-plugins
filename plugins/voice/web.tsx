@@ -331,6 +331,9 @@ const PAUSE_FLUSH_MS = 650;
 const MIN_SPEECH_MS = 350;
 /** Keep each streamed chunk <= 10s (~426 KB base64), safely under Chord's 1 MiB WebSocket frame cap. */
 const MAX_PHRASE_MS = 10_000;
+/** Rolling polish triggers at a sentence boundary once >=15s of unpolished speech has accumulated (or >=25s hard cap). */
+const ROLLING_POLISH_SENTENCE_MS = 15_000;
+const ROLLING_POLISH_MAX_MS = 25_000;
 const PRE_ROLL_CHUNKS = 3;
 
 type RecorderSession = {
@@ -452,6 +455,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const queueRef = useRef<Promise<void>>(Promise.resolve());
 	const insertedChunksRef = useRef(0);
 	const streamedTextsRef = useRef<string[]>([]);
+	const unpolishedTextsRef = useRef<string[]>([]);
+	const unpolishedMsRef = useRef(0);
 	const inFlightRef = useRef(0);
 	const barsRef = useRef<WaveSample[]>([...EMPTY_BARS]);
 	const elapsedRef = useRef(0);
@@ -483,14 +488,20 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	);
 
 	const enqueueTranscribe = useCallback(
-		(sessionId: string, chunks: readonly Float32Array[], sampleRate: number, shortChunk: boolean) => {
+		(sessionId: string, chunks: readonly Float32Array[], sampleRate: number, chunkDurationMs: number, shortChunk: boolean) => {
 			const pcmBase64 = encodePcm16Base64(chunks, sampleRate, TARGET_SAMPLE_RATE);
 			if (pcmBase64 === "") return;
 			inFlightRef.current += 1;
 			if (liveSnapshot.state !== "idle") publish(liveSnapshot.state);
 			queueRef.current = queueRef.current.then(async () => {
 				try {
-					const { daemon: curDaemon, action: curAction, insert: curInsert } = latestRef.current;
+					const {
+						daemon: curDaemon,
+						action: curAction,
+						insert: curInsert,
+						composerActions: curComposer,
+						polishModel: chosenPolish,
+					} = latestRef.current;
 					if (curDaemon.kind !== "ready") return;
 					const result = await curAction.overlap((ctx) =>
 						curDaemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE, sessionId }, ctx),
@@ -503,7 +514,52 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 					if (text !== "") {
 						insertedChunksRef.current += 1;
 						streamedTextsRef.current.push(text);
+						unpolishedTextsRef.current.push(text);
 						curInsert(text);
+					}
+					unpolishedMsRef.current += chunkDurationMs;
+
+					// Rolling sentence-boundary polish during long recordings so Stop only has to finish the last few seconds.
+					const endsSentence = /[.!?]["')\]]?$/.test(text);
+					const shouldCheckpoint =
+						chosenPolish !== "off" &&
+						unpolishedTextsRef.current.length > 0 &&
+						((endsSentence && unpolishedMsRef.current >= ROLLING_POLISH_SENTENCE_MS) ||
+							unpolishedMsRef.current >= ROLLING_POLISH_MAX_MS);
+
+					if (shouldCheckpoint) {
+						const beforeCheckpoint = composerSnapshot(curComposer.getValue());
+						const fallbackSegment = unpolishedTextsRef.current.join(" ").trim();
+						unpolishedTextsRef.current = [];
+						unpolishedMsRef.current = 0;
+
+						const recentContext = readRecentConversationContext(wrapRef.current);
+						const cp = await curAction.overlap((ctx) =>
+							curDaemon.held.plain.checkpoint(
+								{
+									sessionId,
+									sampleRate: TARGET_SAMPLE_RATE,
+									model: chosenPolish,
+									fallbackSegment: fallbackSegment || undefined,
+									recentContext,
+								},
+								ctx,
+							),
+						);
+						if (cp.kind === "done" && cp.value.text.trim() !== "") {
+							const afterCheckpoint = composerSnapshot(curComposer.getValue());
+							const untouched =
+								afterCheckpoint === beforeCheckpoint &&
+								!(insertedChunksRef.current > 0 && afterCheckpoint.trim() === "");
+							if (untouched) {
+								for (let i = 0; i < insertedChunksRef.current; i += 1) {
+									curComposer.undo();
+								}
+								curInsert(cp.value.text.trim());
+								insertedChunksRef.current = 1;
+								if (cp.value.polished) wobbleComposerField(wrapRef.current);
+							}
+						}
 					}
 				} finally {
 					inFlightRef.current = Math.max(0, inFlightRef.current - 1);
@@ -665,6 +721,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		setError(null);
 		insertedChunksRef.current = 0;
 		streamedTextsRef.current = [];
+		unpolishedTextsRef.current = [];
+		unpolishedMsRef.current = 0;
 		barsRef.current = [...EMPTY_BARS];
 		elapsedRef.current = 0;
 		if (!navigator.mediaDevices?.getUserMedia) {
@@ -738,13 +796,14 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				if (rec.silenceMs >= PAUSE_FLUSH_MS || rec.phraseMs >= MAX_PHRASE_MS) {
 					const toFlush = rec.phraseChunks;
 					const spokenMs = rec.speechMs;
+					const totalMs = rec.phraseMs;
 					rec.phraseChunks = [];
 					rec.hasSpeech = false;
 					rec.speechMs = 0;
 					rec.phraseMs = 0;
 					rec.silenceMs = 0;
 					if (spokenMs >= MIN_SPEECH_MS) {
-						enqueueTranscribe(rec.sessionId, toFlush, rec.sampleRate, spokenMs < 1_000);
+						enqueueTranscribe(rec.sessionId, toFlush, rec.sampleRate, totalMs, spokenMs < 1_000);
 					}
 				}
 			};
