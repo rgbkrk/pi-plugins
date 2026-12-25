@@ -1,3 +1,10 @@
+## [0.2.7]
+
+### Changed
+
+- Inserted polished dictation back as plain editable text in the composer instead of folding it into a chip (while keeping existing transcript chips in history rendering cleanly).
+- Made recording & polish bypass-friendly: hitting Send mid-recording automatically stops and discards the buffer; hitting Send or editing the draft while Polishing… is in flight never undoes or overwrites your text.
+
 ## [0.2.6]
 
 ### Fixed

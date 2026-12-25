@@ -22,7 +22,7 @@ import {
 	useHeld,
 	useMessages,
 } from "@earendil-works/pi-roam/v1/web";
-import { type ChipProps, type LookProps, type MentionChip, mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
+import { type ChipProps, type LookProps, mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import {
 	PreferenceChoice,
 	type PreferenceControlProps,
@@ -397,7 +397,14 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 	);
 }
 
-/** Composer mic button with live pause-chunked streaming + full-audio LLM polish into a voice transcript chip. */
+/** Serializes the composer's current value for simple change/empty detection (friendly to mid-polish Send/edits). */
+function composerSnapshot(value: readonly unknown[]): string {
+	return value
+		.map((seg) => (typeof seg === "string" ? seg : `[chip:${String((seg as { id?: unknown }).id ?? "")}]`))
+		.join("");
+}
+
+/** Composer mic button with live pause-chunked streaming + editable plain-text LLM polish on Stop. */
 function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const myKey = whereKey(where);
@@ -536,6 +543,17 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				? encodePcm16Base64(rec.phraseChunks, rec.sampleRate, TARGET_SAMPLE_RATE)
 				: undefined;
 		const fallbackTranscript = streamedTextsRef.current.join(" ").trim();
+		const beforeFinish = composerSnapshot(curComposer.getValue());
+
+		// If the user already cleared/sent the composer while recording, skip polish and stay out of their way.
+		if (insertedChunksRef.current > 0 && beforeFinish.trim() === "") {
+			if (curDaemon.kind === "ready") {
+				void curAction.overlap((ctx) => curDaemon.held.plain.discard({ sessionId: rec.sessionId }, ctx));
+			}
+			setState("idle");
+			publish("idle", null, null);
+			return;
+		}
 
 		let finalText = fallbackTranscript;
 		if ((rec.everHadSpeech || tailPcmBase64) && curDaemon.kind === "ready") {
@@ -562,27 +580,28 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			}
 		}
 
-		if (finalText !== "") {
-			const chip: MentionChip = {
-				kind: "mention",
-				id: crypto.randomUUID(),
-				type: VoiceTranscriptMention.name,
-				subject: { text: finalText },
-				label: formatTranscriptChipLabel(finalText),
-			};
+		// Friendly to bypassing polish: if the user already hit Send (composer emptied) or edited the draft
+		// while polishing was in flight, never undo or overwrite what they did.
+		const afterFinish = composerSnapshot(curComposer.getValue());
+		const userMovedOn =
+			(insertedChunksRef.current > 0 && afterFinish.trim() === "") || afterFinish !== beforeFinish;
+
+		if (finalText !== "" && !userMovedOn) {
 			for (let i = 0; i < insertedChunksRef.current; i += 1) {
 				curComposer.undo();
 			}
-			curInsert([chip]);
+			curInsert(finalText);
 			insertedChunksRef.current = 1;
 		}
 
 		setState("idle");
 		publish("idle", null, null);
-		if (finalText !== "" || insertedChunksRef.current > 0) {
-			focus();
-		} else {
-			setError((cur) => cur ?? t("noSpeech"));
+		if (!userMovedOn) {
+			if (finalText !== "" || insertedChunksRef.current > 0) {
+				focus();
+			} else {
+				setError((cur) => cur ?? t("noSpeech"));
+			}
 		}
 	}, [cleanupRecorder, focus, publish, t]);
 
@@ -590,6 +609,14 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		if (state !== "recording") return;
 		elapsedRef.current = 0;
 		const timer = window.setInterval(() => {
+			// If the user already hit Send while recording ("close enough"), stop cleanly without touching the composer.
+			if (
+				insertedChunksRef.current > 0 &&
+				composerSnapshot(latestRef.current.composerActions.getValue()).trim() === ""
+			) {
+				cancelRecording();
+				return;
+			}
 			elapsedRef.current += 1;
 			publish("recording", () => void stopAndTranscribe(), cancelRecording);
 		}, 1000);
