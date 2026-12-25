@@ -24,7 +24,7 @@ import {
 	composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { VoiceDaemon } from "./contract.ts";
+import { POLISH_PRESETS, type PolishPresetId, VoiceDaemon } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { voicePlugin } from "./plugin.ts";
 import styles from "./voice.module.css";
@@ -41,12 +41,34 @@ const DictateCommand: Command = {
 
 type WaveSample = { readonly level: number; readonly speech: boolean };
 
+const POLISH_STORAGE_KEY = "rgbkrk.voice.polishModel";
+
+function readSavedPolishModel(): PolishPresetId {
+	try {
+		const saved = window.localStorage.getItem(POLISH_STORAGE_KEY);
+		if (saved && POLISH_PRESETS.some((p) => p.id === saved)) return saved as PolishPresetId;
+	} catch {
+		// Ignore storage access errors.
+	}
+	return POLISH_PRESETS[0].id;
+}
+
+function savePolishModel(model: PolishPresetId): void {
+	try {
+		window.localStorage.setItem(POLISH_STORAGE_KEY, model);
+	} catch {
+		// Ignore storage access errors.
+	}
+}
+
 type LiveVoiceSnapshot = {
 	readonly sessionKey: string | null;
-	readonly state: "idle" | "recording" | "transcribing";
+	readonly state: "idle" | "recording" | "transcribing" | "polishing";
 	readonly elapsed: number;
 	readonly inFlight: number;
 	readonly bars: readonly WaveSample[];
+	readonly polishModel: PolishPresetId;
+	readonly onPolishChange: ((model: PolishPresetId) => void) | null;
 	readonly onStop: (() => void) | null;
 	readonly onCancel: (() => void) | null;
 };
@@ -62,6 +84,8 @@ const IDLE_SNAPSHOT: LiveVoiceSnapshot = {
 	elapsed: 0,
 	inFlight: 0,
 	bars: EMPTY_BARS,
+	polishModel: POLISH_PRESETS[0].id,
+	onPolishChange: null,
 	onStop: null,
 	onCancel: null,
 };
@@ -266,11 +290,25 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 					/>
 				))}
 			</div>
-			{snap.inFlight > 0 || snap.state === "transcribing" ? (
+			{snap.state === "polishing" ? (
+				<span className={styles.waveBadge}>{t("polishing")}</span>
+			) : snap.inFlight > 0 || snap.state === "transcribing" ? (
 				<span className={styles.waveBadge}>{t("transcribing")}</span>
 			) : null}
 			{snap.state === "recording" ? (
 				<div className={styles.waveActions}>
+					<select
+						aria-label="Polish model"
+						className={styles.polishSelect}
+						onChange={(event) => snap.onPolishChange?.(event.target.value as PolishPresetId)}
+						value={snap.polishModel}
+					>
+						{POLISH_PRESETS.map((preset) => (
+							<option key={preset.id} value={preset.id}>
+								{preset.label}
+							</option>
+						))}
+					</select>
 					<Button density="compact" hierarchy="tertiary" onClick={() => snap.onCancel?.()}>
 						Esc
 					</Button>
@@ -291,7 +329,10 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const daemon = useHeld(VoiceDaemon, PARAMS, NO_READ);
 	const action = useAction(daemon.kind === "ready" ? daemon.held : undefined);
 
-	const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
+	const [state, setState] = useState<"idle" | "recording" | "transcribing" | "polishing">("idle");
+	const [polishModel, setPolishModel] = useState<PolishPresetId>(() => readSavedPolishModel());
+	const polishModelRef = useRef(polishModel);
+	polishModelRef.current = polishModel;
 	const [error, setError] = useState<string | null>(null);
 	const recorderRef = useRef<RecorderSession | null>(null);
 	const queueRef = useRef<Promise<void>>(Promise.resolve());
@@ -303,9 +344,18 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const latestRef = useRef({ daemon, action, insert, composerActions, t, myKey });
 	latestRef.current = { daemon, action, insert, composerActions, t, myKey };
 
+	const onPolishChange = useCallback((next: PolishPresetId) => {
+		polishModelRef.current = next;
+		setPolishModel(next);
+		savePolishModel(next);
+		if (liveSnapshot.state !== "idle") {
+			setLiveSnapshot({ ...liveSnapshot, polishModel: next });
+		}
+	}, []);
+
 	const publish = useCallback(
 		(
-			nextState: "idle" | "recording" | "transcribing",
+			nextState: "idle" | "recording" | "transcribing" | "polishing",
 			onStop: (() => void) | null = liveSnapshot.onStop,
 			onCancel: (() => void) | null = liveSnapshot.onCancel,
 		) => {
@@ -319,11 +369,13 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				elapsed: elapsedRef.current,
 				inFlight: inFlightRef.current,
 				bars: [...barsRef.current],
+				polishModel: polishModelRef.current,
+				onPolishChange,
 				onStop,
 				onCancel,
 			});
 		},
-		[],
+		[onPolishChange],
 	);
 
 	const enqueueTranscribe = useCallback(
@@ -402,20 +454,22 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		// Wait for any in-flight live streaming chunks to finish first so undo count is exact.
 		await queueRef.current;
 
-		// Pass 2: if we captured speech (within the 90s full-pass cap), run one clean full-audio Whisper pass
-		// over the entire continuous recording (no mid-sentence chunk cuts) and replace the rough streamed chunks.
+		// Pass 2: run one clean full-audio Whisper pass over the entire continuous recording (no mid-sentence chunk cuts),
+		// then Pass 3 (optional): send the audio + Whisper draft to the selected LLM polish model.
 		let replacedWithFull = false;
+		let fullPcmBase64 = "";
+		let cleanFull = "";
+		const { daemon: curDaemon, action: curAction, insert: curInsert, composerActions: curComposer } = latestRef.current;
+
 		if (rec.everHadSpeech && rec.fullChunks.length > 0 && rec.fullMs <= MAX_FULL_PASS_MS) {
-			const pcmBase64 = encodePcm16Base64(rec.fullChunks, rec.sampleRate, TARGET_SAMPLE_RATE);
-			const { daemon: curDaemon, action: curAction, insert: curInsert, composerActions: curComposer } = latestRef.current;
-			if (pcmBase64 !== "" && curDaemon.kind === "ready") {
+			fullPcmBase64 = encodePcm16Base64(rec.fullChunks, rec.sampleRate, TARGET_SAMPLE_RATE);
+			if (fullPcmBase64 !== "" && curDaemon.kind === "ready") {
 				const fullResult = await curAction.run((ctx) =>
-					curDaemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
+					curDaemon.held.plain.transcribe({ pcmBase64: fullPcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
 				);
 				if (fullResult.kind === "done") {
-					const cleanFull = cleanTranscript(fullResult.value.text, false);
+					cleanFull = cleanTranscript(fullResult.value.text, false);
 					if (cleanFull !== "") {
-						// Pop each rough streamed chunk (each insert was 1 undo step) and insert the clean full transcript.
 						for (let i = 0; i < insertedChunksRef.current; i += 1) {
 							curComposer.undo();
 						}
@@ -426,9 +480,36 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				}
 			}
 		} else if (rec.hasSpeech && rec.speechMs >= MIN_SPEECH_MS && rec.phraseChunks.length > 0) {
-			// For very long recordings (>90s), just flush the remaining tail chunk.
 			enqueueTranscribe(rec.phraseChunks, rec.sampleRate, rec.speechMs < 1_000);
 			await queueRef.current;
+		}
+
+		// Optional LLM audio/transcript polish pass (Gemini Flash Lite / Inkling Small / Inkling 2 Mini).
+		const chosenPolish = polishModelRef.current;
+		if (chosenPolish !== "off" && cleanFull !== "" && curDaemon.kind === "ready") {
+			setState("polishing");
+			publish("polishing", null, null);
+			const polishResult = await curAction.run((ctx) =>
+				curDaemon.held.plain.polish(
+					{
+						transcript: cleanFull,
+						pcmBase64: fullPcmBase64 || undefined,
+						sampleRate: fullPcmBase64 ? TARGET_SAMPLE_RATE : undefined,
+						model: chosenPolish,
+					},
+					ctx,
+				),
+			);
+			if (polishResult.kind === "done" && polishResult.value.polished && polishResult.value.text.trim() !== "") {
+				const polishedText = polishResult.value.text.trim();
+				if (polishedText !== cleanFull) {
+					for (let i = 0; i < insertedChunksRef.current; i += 1) {
+						curComposer.undo();
+					}
+					curInsert(polishedText);
+					insertedChunksRef.current = 1;
+				}
+			}
 		}
 
 		setState("idle");
@@ -614,7 +695,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 							<IconButton
 								aria-label={t("dictate")}
 								data-voice-mic=""
-								disabled={state === "transcribing"}
+								disabled={state === "transcribing" || state === "polishing"}
 								hierarchy="tertiary"
 								onClick={() => void startRecording()}
 							>

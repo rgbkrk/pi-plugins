@@ -1,15 +1,16 @@
-// The Voice plugin's server facet: serves `VoiceDaemon` to signed-in people and talks to local `voiced`.
+// The Voice plugin's server facet: serves `VoiceDaemon` to signed-in people (warm `voice serve` + LLM polish).
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/pi-roam/v1";
 import { VoiceDaemon } from "./contract.ts";
 import { speakText, streamTranscribe } from "./daemon-client.ts";
+import { polishTranscript } from "./polish.ts";
 
 const NOT_PERSON = deny("voice: only a signed-in person may use voice");
 
 export default defineFacet((host) => {
 	host.serve(
 		VoiceDaemon,
-		() => ({
+		(_params, _principal, _admission, self) => ({
 			transcribe: async ({ pcmBase64, sampleRate }) => {
 				if (sampleRate < 8_000 || sampleRate > 96_000) {
 					throw new Error("sampleRate must be between 8000 and 96000");
@@ -23,6 +24,8 @@ export default defineFacet((host) => {
 				const text = await streamTranscribe(pcm, sampleRate);
 				return { text };
 			},
+			polish: async ({ transcript, pcmBase64, sampleRate, model }, ctx) =>
+				polishTranscript(self, { transcript, pcmBase64, sampleRate, model }, ctx),
 			speak: async ({ text, voice }) => {
 				await speakText(text, voice);
 				return { ok: true };

@@ -1,3 +1,10 @@
+## [0.2.3]
+
+### Added
+
+- Optional LLM audio + transcript polish pass on Stop (`VoiceDaemon.polish`), authorizing directly through Pi Roam's configured model providers (e.g. Kilo Gateway) with zero hardcoded keys.
+- Live polish model selector in the waveform bar: **Gemini 2.5 Flash Lite (audio)**, **Inkling Small (audio)**, **Inkling 2 Mini (text)**, or **Whisper only** (remembered in `localStorage`).
+
 ## [0.2.2]
 
 ### Added
