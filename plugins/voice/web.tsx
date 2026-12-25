@@ -1,16 +1,17 @@
 // The Voice plugin's web facet:
-// 1. Composer dictation button (+ ⌘K "Dictate (Voice)" command): records browser mic audio as 16 kHz mono PCM,
-//    sends it to the server's `VoiceDaemon` (backed by local `voiced` Whisper STT), and inserts the transcript at the
-//    caret in the session composer.
-// 2. Read-aloud button in `AnswerFoot`: sends any finished assistant answer to `voiced` Kokoro TTS.
+// 1. Composer dictation button (`slot: "controls"`, + ⌘K "Dictate (Voice)" command) with cached MediaStream reuse
+//    (avoids repeated WKWebView permission prompts) and pause-chunked live streaming via warm `voice serve`.
+// 2. Live scrolling waveform bar (`slot: "below"`) right in the composer area while recording/transcribing.
+// 3. Read-aloud button in `AnswerFoot`: sends any finished assistant answer to `voice serve` Kokoro TTS.
 
-import { IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	type Command,
 	Components,
 	command,
 	componentOf,
+	StopCircleIcon,
 	useAction,
 	useCommand,
 	useHeld,
@@ -22,7 +23,7 @@ import {
 	type ComposerButtonProps,
 	composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { VoiceDaemon } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { voicePlugin } from "./plugin.ts";
@@ -31,11 +32,83 @@ import styles from "./voice.module.css";
 const NO_READ = [] as const;
 const PARAMS = {} as const;
 const TARGET_SAMPLE_RATE = 16_000;
+const WAVE_BAR_COUNT = 32;
 
 const DictateCommand: Command = {
 	id: voicePlugin.id("dictate"),
 	title: messages.message("dictate"),
 };
+
+type WaveSample = { readonly level: number; readonly speech: boolean };
+
+type LiveVoiceSnapshot = {
+	readonly sessionKey: string | null;
+	readonly state: "idle" | "recording" | "transcribing";
+	readonly elapsed: number;
+	readonly inFlight: number;
+	readonly bars: readonly WaveSample[];
+	readonly onStop: (() => void) | null;
+	readonly onCancel: (() => void) | null;
+};
+
+const EMPTY_BARS: readonly WaveSample[] = Array.from({ length: WAVE_BAR_COUNT }, () => ({
+	level: 0.08,
+	speech: false,
+}));
+
+const IDLE_SNAPSHOT: LiveVoiceSnapshot = {
+	sessionKey: null,
+	state: "idle",
+	elapsed: 0,
+	inFlight: 0,
+	bars: EMPTY_BARS,
+	onStop: null,
+	onCancel: null,
+};
+
+let liveSnapshot: LiveVoiceSnapshot = IDLE_SNAPSHOT;
+const listeners = new Set<() => void>();
+
+function setLiveSnapshot(next: LiveVoiceSnapshot): void {
+	liveSnapshot = next;
+	for (const listener of listeners) listener();
+}
+
+function subscribeLive(listener: () => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+function getLiveSnapshot(): LiveVoiceSnapshot {
+	return liveSnapshot;
+}
+
+/**
+ * Cached MediaStream reused across dictation clicks within the same page session.
+ * Prevents WKWebView from re-prompting for microphone permission on every click.
+ */
+let cachedMicStream: MediaStream | null = null;
+
+async function acquireMicStream(): Promise<MediaStream> {
+	if (cachedMicStream !== null && cachedMicStream.active) {
+		const tracks = cachedMicStream.getAudioTracks();
+		if (tracks.length > 0 && tracks.every((track) => track.readyState === "live")) {
+			for (const track of tracks) track.enabled = true;
+			return cachedMicStream;
+		}
+	}
+	const stream = await navigator.mediaDevices.getUserMedia({
+		audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
+	});
+	cachedMicStream = stream;
+	return stream;
+}
+
+function muteMicStream(stream: MediaStream): void {
+	for (const track of stream.getAudioTracks()) {
+		track.enabled = false;
+	}
+}
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -44,6 +117,11 @@ export default defineFacet((_host, self) => {
 		slot: "controls",
 		part: voicePlugin.id("dictate"),
 		component: DictateButton,
+	});
+	composerPart(self, {
+		slot: "below",
+		part: voicePlugin.id("waveform"),
+		component: DictateWaveformBar,
 	});
 	self.contribute(Components, [componentOf(AnswerFoot, VoiceAnswerFoot, { replaces: true })]);
 });
@@ -60,7 +138,7 @@ function MicSvg() {
 	);
 }
 
-/** Crisp 18px speaker SVG for Read Aloud. */
+/** Crisp 16px speaker SVG for Read Aloud. */
 function SpeakerSvg() {
 	return (
 		<svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round" strokeWidth="1.8" viewBox="0 0 24 24" width="16">
@@ -114,134 +192,328 @@ function formatElapsed(seconds: number): string {
 	return `${m}:${String(s).padStart(2, "0")}`;
 }
 
+/** Removes common Whisper silence artifacts so quiet pauses don't insert junk. */
+function cleanTranscript(raw: string): string {
+	const text = raw.replace(/\s+/g, " ").trim();
+	if (text === "") return "";
+	if (/^(\[.*\]|\(.*\)|\.+|,+|-+)$/.test(text)) return "";
+	return text;
+}
+
+/** Computes RMS energy of a Float32 audio chunk. */
+function chunkRms(samples: Float32Array): number {
+	let sum = 0;
+	for (let i = 0; i < samples.length; i += 1) {
+		const v = samples[i]!;
+		sum += v * v;
+	}
+	return Math.sqrt(sum / Math.max(1, samples.length));
+}
+
+const PAUSE_FLUSH_MS = 650;
+const MAX_PHRASE_MS = 12_000;
+const PRE_ROLL_CHUNKS = 3;
+
 type RecorderSession = {
 	readonly stream: MediaStream;
 	readonly context: AudioContext;
 	readonly source: MediaStreamAudioSourceNode;
 	readonly processor: ScriptProcessorNode;
-	readonly chunks: Float32Array[];
 	readonly sampleRate: number;
+	preRoll: Float32Array[];
+	phraseChunks: Float32Array[];
+	hasSpeech: boolean;
+	phraseMs: number;
+	silenceMs: number;
+	noiseFloor: number;
+	cancelled: boolean;
 };
 
-/** Composer mic button that records audio, sends it to `VoiceDaemon.transcribe`, and inserts the transcript. */
-function DictateButton({ insert, focus }: ComposerButtonProps) {
+function whereKey(where: ComposerButtonProps["where"]): string {
+	return `${where.workspace}:${where.session ?? ""}:${where.conversation ?? ""}`;
+}
+
+/** Live waveform strip rendered in the composer's `below` slot while recording or finishing transcription. */
+function DictateWaveformBar({ where }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
+	const snap = useSyncExternalStore(subscribeLive, getLiveSnapshot);
+	const myKey = whereKey(where);
+	if (snap.state === "idle" || snap.sessionKey !== myKey) return null;
+
+	return (
+		<div className={styles.waveBar} data-voice-waveform="">
+			<span className={styles.waveStatus}>
+				{snap.state === "recording" ? <span className={styles.pulse} /> : null}
+				{formatElapsed(snap.elapsed)}
+			</span>
+			<div aria-hidden="true" className={styles.bars}>
+				{snap.bars.map((bar, idx) => (
+					<span
+						className={styles.bar}
+						data-speech={bar.speech ? "true" : undefined}
+						key={idx}
+						style={{ height: `${Math.round(Math.max(12, Math.min(100, bar.level * 100)))}%` }}
+					/>
+				))}
+			</div>
+			{snap.inFlight > 0 || snap.state === "transcribing" ? (
+				<span className={styles.waveBadge}>{t("transcribing")}</span>
+			) : null}
+			{snap.state === "recording" ? (
+				<div className={styles.waveActions}>
+					<Button density="compact" hierarchy="tertiary" onClick={() => snap.onCancel?.()}>
+						Esc
+					</Button>
+					<Button density="compact" onClick={() => snap.onStop?.()}>
+						Stop
+					</Button>
+				</div>
+			) : null}
+		</div>
+	);
+}
+
+/** Composer mic button with pause-chunked live streaming dictation via warm `voice serve`. */
+function DictateButton({ where, insert, focus }: ComposerButtonProps) {
+	const { t } = useMessages(messages);
+	const myKey = whereKey(where);
 	const daemon = useHeld(VoiceDaemon, PARAMS, NO_READ);
 	const action = useAction(daemon.kind === "ready" ? daemon.held : undefined);
 
 	const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
-	const [elapsed, setElapsed] = useState(0);
 	const [error, setError] = useState<string | null>(null);
 	const recorderRef = useRef<RecorderSession | null>(null);
+	const queueRef = useRef<Promise<void>>(Promise.resolve());
+	const insertedAnyRef = useRef(false);
+	const inFlightRef = useRef(0);
+	const barsRef = useRef<WaveSample[]>([...EMPTY_BARS]);
+	const elapsedRef = useRef(0);
 
-	const cleanupRecorder = useCallback((): RecorderSession | null => {
+	const latestRef = useRef({ daemon, action, insert, t, myKey });
+	latestRef.current = { daemon, action, insert, t, myKey };
+
+	const publish = useCallback(
+		(
+			nextState: "idle" | "recording" | "transcribing",
+			onStop: (() => void) | null = liveSnapshot.onStop,
+			onCancel: (() => void) | null = liveSnapshot.onCancel,
+		) => {
+			if (nextState === "idle") {
+				setLiveSnapshot(IDLE_SNAPSHOT);
+				return;
+			}
+			setLiveSnapshot({
+				sessionKey: latestRef.current.myKey,
+				state: nextState,
+				elapsed: elapsedRef.current,
+				inFlight: inFlightRef.current,
+				bars: [...barsRef.current],
+				onStop,
+				onCancel,
+			});
+		},
+		[],
+	);
+
+	const enqueueTranscribe = useCallback(
+		(chunks: readonly Float32Array[], sampleRate: number) => {
+			const pcmBase64 = encodePcm16Base64(chunks, sampleRate, TARGET_SAMPLE_RATE);
+			if (pcmBase64 === "") return;
+			inFlightRef.current += 1;
+			if (liveSnapshot.state !== "idle") publish(liveSnapshot.state);
+			queueRef.current = queueRef.current.then(async () => {
+				try {
+					const { daemon: curDaemon, action: curAction, insert: curInsert } = latestRef.current;
+					if (curDaemon.kind !== "ready") return;
+					const result = await curAction.run((ctx) =>
+						curDaemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
+					);
+					if (result.kind === "failed") {
+						setError(result.error);
+						return;
+					}
+					const text = cleanTranscript(result.value.text);
+					if (text !== "") {
+						insertedAnyRef.current = true;
+						curInsert(text);
+					}
+				} finally {
+					inFlightRef.current = Math.max(0, inFlightRef.current - 1);
+					if (liveSnapshot.state !== "idle") publish(liveSnapshot.state);
+				}
+			});
+		},
+		[publish],
+	);
+
+	const cleanupRecorder = useCallback((cancel: boolean): RecorderSession | null => {
 		const rec = recorderRef.current;
 		recorderRef.current = null;
 		if (rec === null) return null;
+		rec.cancelled = cancel;
 		try {
 			rec.processor.disconnect();
 			rec.source.disconnect();
 		} catch {
 			// Ignore disconnect errors during teardown.
 		}
-		for (const track of rec.stream.getTracks()) track.stop();
+		// Keep the stream cached and muted so WKWebView does not re-prompt for permission on the next click.
+		muteMicStream(rec.stream);
 		void rec.context.close().catch(() => {});
 		return rec;
 	}, []);
 
 	useEffect(() => {
 		return () => {
-			cleanupRecorder();
+			cleanupRecorder(true);
+			if (liveSnapshot.sessionKey === latestRef.current.myKey) {
+				setLiveSnapshot(IDLE_SNAPSHOT);
+			}
 		};
 	}, [cleanupRecorder]);
 
+	const cancelRecording = useCallback(() => {
+		cleanupRecorder(true);
+		setState("idle");
+		publish("idle", null, null);
+	}, [cleanupRecorder, publish]);
+
+	const stopAndTranscribe = useCallback(async () => {
+		const rec = cleanupRecorder(false);
+		if (rec === null) {
+			setState("idle");
+			publish("idle", null, null);
+			return;
+		}
+		if (rec.hasSpeech && rec.phraseChunks.length > 0) {
+			enqueueTranscribe(rec.phraseChunks, rec.sampleRate);
+		}
+		setState("transcribing");
+		publish("transcribing", null, null);
+		await queueRef.current;
+		setState("idle");
+		publish("idle", null, null);
+		if (insertedAnyRef.current) {
+			focus();
+		} else {
+			setError((cur) => cur ?? t("noSpeech"));
+		}
+	}, [cleanupRecorder, enqueueTranscribe, focus, publish, t]);
+
 	useEffect(() => {
 		if (state !== "recording") return;
-		setElapsed(0);
-		const timer = window.setInterval(() => setElapsed((n) => n + 1), 1000);
+		elapsedRef.current = 0;
+		const timer = window.setInterval(() => {
+			elapsedRef.current += 1;
+			publish("recording", () => void stopAndTranscribe(), cancelRecording);
+		}, 1000);
 		return () => window.clearInterval(timer);
-	}, [state]);
+	}, [state, publish, stopAndTranscribe, cancelRecording]);
 
 	const startRecording = useCallback(async () => {
 		setError(null);
+		insertedAnyRef.current = false;
+		barsRef.current = [...EMPTY_BARS];
+		elapsedRef.current = 0;
 		if (!navigator.mediaDevices?.getUserMedia) {
 			setError(t("micUnavailable"));
 			return;
 		}
 		try {
-			const stream = await navigator.mediaDevices.getUserMedia({
-				audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true },
-			});
+			const stream = await acquireMicStream();
 			const context = new AudioContext();
 			const source = context.createMediaStreamSource(stream);
 			const processor = context.createScriptProcessor(4096, 1, 1);
-			const chunks: Float32Array[] = [];
-			processor.onaudioprocess = (event) => {
-				const input = event.inputBuffer.getChannelData(0);
-				chunks.push(new Float32Array(input));
+			const rec: RecorderSession = {
+				stream,
+				context,
+				source,
+				processor,
+				sampleRate: context.sampleRate,
+				preRoll: [],
+				phraseChunks: [],
+				hasSpeech: false,
+				phraseMs: 0,
+				silenceMs: 0,
+				noiseFloor: 0.004,
+				cancelled: false,
 			};
+
+			const onStop = () => void stopAndTranscribe();
+			const onCancel = () => cancelRecording();
+
+			processor.onaudioprocess = (event) => {
+				if (rec.cancelled) return;
+				const copy = new Float32Array(event.inputBuffer.getChannelData(0));
+				const chunkMs = (copy.length / rec.sampleRate) * 1000;
+				const rms = chunkRms(copy);
+				const threshold = Math.max(0.015, rec.noiseFloor * 2.8);
+				const isSpeech = rms >= threshold;
+
+				// Push normalized bar height (log-boosted so normal speech fills the waveform cleanly).
+				const level = Math.min(1, Math.sqrt(rms * 14));
+				barsRef.current = [...barsRef.current.slice(1), { level, speech: isSpeech }];
+				publish("recording", onStop, onCancel);
+
+				if (!rec.hasSpeech) {
+					if (!isSpeech) {
+						rec.noiseFloor = rec.noiseFloor * 0.92 + rms * 0.08;
+						rec.preRoll.push(copy);
+						if (rec.preRoll.length > PRE_ROLL_CHUNKS) rec.preRoll.shift();
+						return;
+					}
+					rec.hasSpeech = true;
+					rec.phraseChunks = [...rec.preRoll, copy];
+					rec.preRoll = [];
+					rec.phraseMs = chunkMs;
+					rec.silenceMs = 0;
+					return;
+				}
+
+				rec.phraseChunks.push(copy);
+				rec.phraseMs += chunkMs;
+				if (isSpeech) {
+					rec.silenceMs = 0;
+				} else {
+					rec.silenceMs += chunkMs;
+				}
+
+				if (rec.silenceMs >= PAUSE_FLUSH_MS || rec.phraseMs >= MAX_PHRASE_MS) {
+					const toFlush = rec.phraseChunks;
+					rec.phraseChunks = [];
+					rec.hasSpeech = false;
+					rec.phraseMs = 0;
+					rec.silenceMs = 0;
+					enqueueTranscribe(toFlush, rec.sampleRate);
+				}
+			};
+
 			source.connect(processor);
 			processor.connect(context.destination);
-			recorderRef.current = { stream, context, source, processor, chunks, sampleRate: context.sampleRate };
+			recorderRef.current = rec;
 			setState("recording");
+			publish("recording", onStop, onCancel);
 		} catch (err) {
 			setError(err instanceof Error ? err.message : t("micUnavailable"));
 		}
-	}, [t]);
-
-	const stopAndTranscribe = useCallback(async () => {
-		const rec = cleanupRecorder();
-		if (rec === null) {
-			setState("idle");
-			return;
-		}
-		const pcmBase64 = encodePcm16Base64(rec.chunks, rec.sampleRate, TARGET_SAMPLE_RATE);
-		if (pcmBase64 === "") {
-			setState("idle");
-			setError(t("noSpeech"));
-			return;
-		}
-		if (daemon.kind !== "ready") {
-			setState("idle");
-			setError("Voice service is not ready yet.");
-			return;
-		}
-		setState("transcribing");
-		const result = await action.run((ctx) =>
-			daemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
-		);
-		setState("idle");
-		if (result.kind === "failed") {
-			setError(result.error);
-			return;
-		}
-		const text = result.value.text.trim();
-		if (text === "") {
-			setError(t("noSpeech"));
-			return;
-		}
-		insert(text);
-		focus();
-	}, [cleanupRecorder, daemon, action, insert, focus, t]);
+	}, [t, enqueueTranscribe, publish, stopAndTranscribe, cancelRecording]);
 
 	const toggle = useCallback(() => {
 		if (state === "recording") void stopAndTranscribe();
 		else if (state === "idle") void startRecording();
 	}, [state, startRecording, stopAndTranscribe]);
 
-	// Escape cancels an active recording without transcribing.
 	useEffect(() => {
 		if (state !== "recording") return;
 		const onKey = (event: globalThis.KeyboardEvent) => {
 			if (event.key === "Escape") {
 				event.preventDefault();
-				cleanupRecorder();
-				setState("idle");
+				cancelRecording();
 			}
 		};
 		window.addEventListener("keydown", onKey, true);
 		return () => window.removeEventListener("keydown", onKey, true);
-	}, [state, cleanupRecorder]);
+	}, [state, cancelRecording]);
 
 	useCommand(DictateCommand, toggle);
 
@@ -253,20 +525,26 @@ function DictateButton({ insert, focus }: ComposerButtonProps) {
 				</button>
 			) : null}
 			{state === "recording" ? (
-				<button
-					aria-label={t("stopRecording")}
-					className={styles.recording}
-					data-voice-recording=""
-					onClick={() => void stopAndTranscribe()}
-					type="button"
-				>
-					<span className={styles.pulse} />
-					{formatElapsed(elapsed)}
-				</button>
-			) : state === "transcribing" ? (
-				<span className={styles.transcribing} data-voice-transcribing="">
-					{t("transcribing")}
-				</span>
+				<Tooltip.Root>
+					<Tooltip.Trigger
+						render={
+							<IconButton
+								aria-label={t("stopRecording")}
+								className={styles.recordingBtn}
+								data-voice-recording=""
+								hierarchy="tertiary"
+								onClick={() => void stopAndTranscribe()}
+							>
+								<StopCircleIcon />
+							</IconButton>
+						}
+					/>
+					<Tooltip.Portal>
+						<Tooltip.Positioner>
+							<Tooltip.Popup>{t("stopRecording")}</Tooltip.Popup>
+						</Tooltip.Positioner>
+					</Tooltip.Portal>
+				</Tooltip.Root>
 			) : (
 				<Tooltip.Root>
 					<Tooltip.Trigger
@@ -274,6 +552,7 @@ function DictateButton({ insert, focus }: ComposerButtonProps) {
 							<IconButton
 								aria-label={t("dictate")}
 								data-voice-mic=""
+								disabled={state === "transcribing"}
 								hierarchy="tertiary"
 								onClick={() => void startRecording()}
 							>

@@ -1,4 +1,4 @@
-/* Composer dictation button, recording indicator, and error pill using Elanor's semantic tokens. */
+/* Composer dictation button, live waveform bar in the composer area, and error pill using Elanor's semantic tokens. */
 
 .wrap {
 	position: relative;
@@ -6,56 +6,8 @@
 	align-items: center;
 }
 
-.recording {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding-block: 4px;
-	padding-inline: 10px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid #dc2626;
-	border-radius: var(--semantic-dimension-radius-full, 9999px);
-	background:
-		linear-gradient(rgba(220, 38, 38, 0.14), rgba(220, 38, 38, 0.14)),
-		var(--semantic-color-background-surface);
+.recordingBtn {
 	color: #dc2626;
-	font: var(--semantic-typography-ui-secondary);
-	font-weight: 600;
-	cursor: pointer;
-	white-space: nowrap;
-}
-
-.pulse {
-	inline-size: 8px;
-	block-size: 8px;
-	border-radius: 9999px;
-	background: #dc2626;
-	animation: voicePulse 1.1s ease-in-out infinite;
-}
-
-@keyframes voicePulse {
-	0%,
-	100% {
-		opacity: 1;
-		transform: scale(1);
-	}
-	50% {
-		opacity: 0.35;
-		transform: scale(0.8);
-	}
-}
-
-.transcribing {
-	display: inline-flex;
-	align-items: center;
-	gap: 6px;
-	padding-block: 4px;
-	padding-inline: 10px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
-	border-radius: var(--semantic-dimension-radius-full, 9999px);
-	background: var(--semantic-color-background-surface);
-	color: var(--semantic-color-text-secondary);
-	font: var(--semantic-typography-ui-secondary);
-	white-space: nowrap;
 }
 
 .errorPill {
@@ -73,4 +25,88 @@
 	font: var(--semantic-typography-ui-secondary);
 	white-space: normal;
 	cursor: pointer;
+}
+
+/* Live waveform bar shown in the composer's `below` slot while recording or finishing transcription. */
+.waveBar {
+	inline-size: 100%;
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small, 10px);
+	padding: 6px 12px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+}
+
+.waveStatus {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 600;
+	font-variant-numeric: tabular-nums;
+	min-inline-size: 56px;
+}
+
+.pulse {
+	inline-size: 8px;
+	block-size: 8px;
+	border-radius: 9999px;
+	background: #dc2626;
+	flex: none;
+	animation: voicePulse 1.1s ease-in-out infinite;
+}
+
+@keyframes voicePulse {
+	0%,
+	100% {
+		opacity: 1;
+		transform: scale(1);
+	}
+	50% {
+		opacity: 0.35;
+		transform: scale(0.8);
+	}
+}
+
+.bars {
+	flex: 1;
+	min-inline-size: 0;
+	block-size: 26px;
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 3px;
+	overflow: hidden;
+}
+
+.bar {
+	flex: 1;
+	max-inline-size: 5px;
+	min-block-size: 3px;
+	border-radius: 9999px;
+	background: var(--semantic-color-border-primary);
+	transition: height 80ms linear, background-color 120ms ease;
+}
+
+.bar[data-speech="true"] {
+	background: #dc2626;
+}
+
+.waveBadge {
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	white-space: nowrap;
+}
+
+.waveActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
 }

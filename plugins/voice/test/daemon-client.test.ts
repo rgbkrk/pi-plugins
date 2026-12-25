@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { after, describe, it } from "node:test";
 import { disposeVoiceServe, pingServe, streamTranscribe } from "../daemon-client.ts";
 
-describe("voice v0.6 client", () => {
+describe("voice v0.6 warm serve client", () => {
 	after(() => {
 		disposeVoiceServe();
 	});
@@ -12,9 +12,19 @@ describe("voice v0.6 client", () => {
 		assert.equal(pong, "pong");
 	});
 
-	it("transcribes 16 kHz mono PCM via voice transcribe", async () => {
+	it("keeps Whisper warm across consecutive transcribe calls", async () => {
 		const silence = new Int16Array(8_000);
-		const text = await streamTranscribe(silence, 16_000);
-		assert.equal(typeof text, "string");
+		const t0 = performance.now();
+		const first = await streamTranscribe(silence, 16_000);
+		const coldMs = Math.round(performance.now() - t0);
+
+		const t1 = performance.now();
+		const second = await streamTranscribe(silence, 16_000);
+		const warmMs = Math.round(performance.now() - t1);
+
+		assert.equal(typeof first, "string");
+		assert.equal(typeof second, "string");
+		console.log(`voice serve transcribe: cold=${coldMs}ms, warm=${warmMs}ms`);
+		assert.ok(warmMs < coldMs, `expected warm (${warmMs}ms) to be faster than cold (${coldMs}ms)`);
 	});
 });

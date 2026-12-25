@@ -128,16 +128,27 @@ export function encodeWav(pcm: Int16Array, sampleRate: number): Buffer {
 	return buf;
 }
 
-/** Transcribes 16-bit signed little-endian mono PCM audio via `voice -q transcribe <wav>`. */
+/**
+ * Transcribes 16-bit signed little-endian mono PCM audio using the warm `voice serve` JSON-RPC `"transcribe"` method
+ * (keeping Whisper loaded in memory for fast streaming chunks), falling back to `voice -q transcribe <wav>` if an
+ * older `voice` binary doesn't implement `"transcribe"` yet.
+ */
 export async function streamTranscribe(pcm: Int16Array, sampleRate: number): Promise<string> {
 	if (pcm.length === 0) return "";
 	const tmpWav = path.join(os.tmpdir(), `pi-voice-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
 	await writeFile(tmpWav, encodeWav(pcm, sampleRate));
 	try {
-		const { stdout } = await execFileAsync(voiceBin(), ["-q", "transcribe", tmpWav], {
-			timeout: REQUEST_TIMEOUT_MS,
-		});
-		return stdout.trim();
+		try {
+			const result = (await serveClient.call("transcribe", { path: tmpWav })) as { text?: string } | undefined;
+			return typeof result?.text === "string" ? result.text.trim() : "";
+		} catch (err) {
+			const msg = err instanceof Error ? err.message : String(err);
+			if (!msg.includes("Unknown method") && !msg.includes("Method not found")) throw err;
+			const { stdout } = await execFileAsync(voiceBin(), ["-q", "transcribe", tmpWav], {
+				timeout: REQUEST_TIMEOUT_MS,
+			});
+			return stdout.trim();
+		}
 	} finally {
 		await unlink(tmpWav).catch(() => {});
 	}

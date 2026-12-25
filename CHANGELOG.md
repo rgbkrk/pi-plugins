@@ -1,3 +1,12 @@
+## [0.2.1]
+
+### Added
+
+- Warm `voice serve` JSON-RPC `"transcribe"` support with automatic fallback to `voice transcribe`.
+- Pause-chunked live streaming dictation with adaptive noise-floor VAD and pre-roll.
+- Live scrolling 32-bar audio waveform strip in the composer's `below` slot with speech/pause coloring and Esc/Stop controls.
+- Cached `MediaStream` reuse across dictations to avoid repeated WKWebView microphone prompts.
+
 ## [0.2.0]
 
 ### Added
