@@ -111,9 +111,23 @@
 	flex: none;
 }
 
+.polishGroup {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	flex: none;
+}
+
+.polishLabel {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	white-space: nowrap;
+}
+
 .polishSelect {
 	flex: none;
-	max-inline-size: 175px;
+	max-inline-size: 168px;
 	padding: 3px 6px;
 	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
 	border-radius: var(--semantic-dimension-radius-small, 6px);

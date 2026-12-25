@@ -1,6 +1,6 @@
 // Server-side LLM polish pass for dictated transcripts (with optional audio attachment).
-// Resolves the requested model from any ModelProvider configured on this Pi (e.g. Kilo Gateway) via Pi Roam's
-// `SessionModels` + `ModelProvider.authorize` — zero hardcoded API keys.
+// Resolves the requested model's definition (`ModelDefinitions`: baseUrl, api) and live auth (`ModelProvider.authorize`)
+// from any ModelProvider configured on this Pi (e.g. Kilo Gateway) — zero hardcoded API keys.
 
 import {
 	type Context,
@@ -10,76 +10,205 @@ import {
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ModelId, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { ServerRuntime, thingAs } from "@earendil-works/pi-roam/v1/server";
+import { ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
+import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
 import { POLISH_PRESETS } from "./contract.ts";
 import { encodeWav } from "./daemon-client.ts";
 
 const SYSTEM_PROMPT = [
 	"You clean up voice-dictated messages for a software engineer.",
 	"Use the attached audio (when provided) together with the rough Whisper transcript to produce the exact intended message.",
-	"Fix misheard technical terms, repository/tool names, punctuation, and verbal false starts while preserving the speaker's exact meaning, tone, and wording.",
+	"Fix misheard technical terms, repository/tool names (like rgbkrk, nteract, Automerge, pi-plugins, voice serve, Kilo Gateway, FFmpeg), punctuation, and verbal false starts while preserving the speaker's exact meaning, tone, and wording.",
 	"Do not summarize, do not answer the message, and do not add commentary.",
 	"Output ONLY the cleaned message text.",
 ].join(" ");
 
 const DEFAULT_MODEL = POLISH_PRESETS[0].id;
 
-type AuthEndpoint = {
+type ResolvedModelCall = {
+	readonly api: string;
+	readonly baseUrl: string;
 	readonly apiKey?: string | undefined;
-	readonly baseUrl?: string | undefined;
-	readonly headers?: Readonly<Record<string, string | null>> | undefined;
+	readonly headers: Record<string, string>;
 };
 
-/** Finds a configured `ModelProvider` offering `modelId` and returns its live `RequestAuth`. */
-async function authorizeForModel(
-	self: ObjectSelf<PiRoamPrincipal>,
-	modelId: string,
-	lifetime: Context,
-): Promise<AuthEndpoint | undefined> {
+/**
+ * Builds a `polish` handler bound to `self` inside `host.serve`'s factory (where `self.registry` and `thingAs` are
+ * valid). Resolves the requested model's definition (`ModelDefinitions`) and live auth (`ModelProvider.authorize`)
+ * from any configured `ModelProvider` on this Pi.
+ */
+export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 	const runtime = self.registry(ServerRuntime);
+	const definitions = self.registry(ModelDefinitions);
 	const asProvider = thingAs(self, ModelProvider);
-	return runtime.value.host.root(async (serverCtx) => {
-		const list = await serverCtx.get(SessionModels, { workspace: PI_WORKSPACE });
-		await until(list.complete, (complete) => complete, serverCtx);
-		for (const providerId of list.providers.value) {
-			try {
-				const ref = await asProvider({ workspace: PI_WORKSPACE, thing: providerId }, serverCtx);
-				const watch = await ref.models.watch(serverCtx);
-				const hasModel = watch.value.rows.some((row) => row.model === modelId);
-				await watch.stop();
-				if (!hasModel) continue;
-				const authorized = await ref.authorize({ model: modelId as ModelId }, serverCtx);
-				if (authorized.auth.baseUrl || authorized.auth.apiKey) {
-					return authorized.auth;
+
+	const resolveModelCall = async (modelId: string, lifetime: Context): Promise<ResolvedModelCall | undefined> => {
+		const defs = definitions.value;
+		return runtime.value.host.root(async (serverCtx) => {
+			const things = await serverCtx.get(Things, {});
+			const list = await serverCtx.get(SessionModels, { workspace: PI_WORKSPACE });
+			await until(list.complete, (complete) => complete, serverCtx);
+
+			for (const providerId of list.providers.value) {
+				try {
+					const ref = await asProvider({ workspace: PI_WORKSPACE, thing: providerId }, serverCtx);
+					const watch = await ref.models.watch(serverCtx);
+					const hasModel = watch.value.rows.some((row) => row.model === modelId);
+					await watch.stop();
+					if (!hasModel) continue;
+
+					const kind = await things.kindOf({ thing: providerId }, serverCtx);
+					const defSource = kind === null ? undefined : defs.get(kind)?.value;
+					const def = (await defSource?.definition(providerId, modelId as ModelId, serverCtx)) as
+						| { api?: string; baseUrl?: string; headers?: Record<string, string> }
+						| undefined;
+
+					const authorized = await ref.authorize({ model: modelId as ModelId }, serverCtx);
+					const baseUrl = (authorized.auth.baseUrl ?? def?.baseUrl ?? "").replace(/\/+$/, "");
+					if (baseUrl === "") continue;
+
+					const headers: Record<string, string> = { "Content-Type": "application/json" };
+					if (def?.headers) {
+						for (const [k, v] of Object.entries(def.headers)) headers[k] = v;
+					}
+					if (authorized.auth.headers) {
+						for (const [k, v] of Object.entries(authorized.auth.headers)) {
+							if (v !== null) headers[k] = v;
+						}
+					}
+					if (authorized.auth.apiKey && !headers.Authorization && !headers.authorization) {
+						headers.Authorization = `Bearer ${authorized.auth.apiKey}`;
+					}
+
+					return {
+						api: def?.api ?? "openai-completions",
+						baseUrl,
+						apiKey: authorized.auth.apiKey,
+						headers,
+					};
+				} catch {
+					// Try next provider.
 				}
-			} catch {
-				// Try next provider.
+			}
+			return undefined;
+		}, lifetime);
+	};
+
+	return async (
+		args: {
+			readonly transcript: string;
+			readonly pcmBase64?: string | undefined;
+			readonly sampleRate?: number | undefined;
+			readonly model?: string | undefined;
+		},
+		ctx: Context,
+	): Promise<{
+		readonly text: string;
+		readonly polished: boolean;
+		readonly modelUsed?: string | undefined;
+		readonly error?: string | undefined;
+	}> => {
+		const model = args.model?.trim() || DEFAULT_MODEL;
+		if (model === "off") return { text: args.transcript, polished: false };
+
+		const preset = POLISH_PRESETS.find((p) => p.id === model);
+		const wantsAudio = preset ? preset.audio : /gemini|inkling-small/i.test(model);
+
+		let wavBase64: string | undefined;
+		if (wantsAudio && args.pcmBase64 && args.sampleRate) {
+			const raw = Buffer.from(args.pcmBase64, "base64");
+			const count = Math.floor(raw.byteLength / 2);
+			if (count > 0) {
+				const pcm = new Int16Array(count);
+				for (let i = 0; i < count; i += 1) pcm[i] = raw.readInt16LE(i * 2);
+				wavBase64 = encodeWav(pcm, args.sampleRate).toString("base64");
 			}
 		}
-		return undefined;
-	}, lifetime);
+
+		const resolved = await resolveModelCall(model, ctx);
+		if (resolved === undefined) {
+			return { text: args.transcript, polished: false, error: `No configured provider offers ${model}` };
+		}
+
+		try {
+			if (wavBase64 !== undefined) {
+				try {
+					const text = await runPolishCall(resolved, model, args.transcript, wavBase64);
+					if (text !== "") return { text, polished: true, modelUsed: model };
+				} catch {
+					// Model/gateway rejected audio — fall back to text-only polish with the same model.
+				}
+			}
+			const text = await runPolishCall(resolved, model, args.transcript, undefined);
+			if (text !== "") return { text, polished: true, modelUsed: model };
+			return { text: args.transcript, polished: false, error: "Polish returned empty text" };
+		} catch (err) {
+			return {
+				text: args.transcript,
+				polished: false,
+				error: err instanceof Error ? err.message : String(err),
+			};
+		}
+	};
 }
 
-/** Sends a chat/completions request to an OpenAI-compatible endpoint (optionally with WAV `input_audio`). */
-async function callChatCompletion(
-	auth: AuthEndpoint,
+/** Native Gemini `generateContent` call with optional inline WAV audio. */
+async function callGeminiGenerateContent(
+	resolved: ResolvedModelCall,
 	model: string,
 	transcript: string,
 	wavBase64: string | undefined,
 ): Promise<string> {
-	const base = (auth.baseUrl ?? "").replace(/\/+$/, "");
-	if (base === "") throw new Error("Provider has no baseUrl");
-	const url = base.endsWith("/chat/completions") ? base : `${base}/chat/completions`;
+	const modelPath = model.startsWith("models/") ? model : `models/${model}`;
+	const url = `${resolved.baseUrl}/${modelPath}:generateContent`;
+	const parts: Array<Record<string, unknown>> = [
+		{
+			text: `Rough Whisper transcript:\n${transcript}\n\nReturn ONLY the cleaned message text:`,
+		},
+	];
+	if (wavBase64 !== undefined) {
+		parts.push({
+			inlineData: {
+				mimeType: "audio/wav",
+				data: wavBase64,
+			},
+		});
+	}
 
-	const headers: Record<string, string> = { "Content-Type": "application/json" };
-	if (auth.headers) {
-		for (const [k, v] of Object.entries(auth.headers)) {
-			if (v !== null) headers[k] = v;
-		}
+	const res = await fetch(url, {
+		method: "POST",
+		headers: resolved.headers,
+		body: JSON.stringify({
+			systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
+			contents: [{ role: "user", parts }],
+			generationConfig: { temperature: 0.1 },
+		}),
+	});
+	if (!res.ok) {
+		const body = await res.text().catch(() => "");
+		throw new Error(`HTTP ${res.status}: ${body.slice(0, 180)}`);
 	}
-	if (auth.apiKey && !headers.Authorization && !headers.authorization) {
-		headers.Authorization = `Bearer ${auth.apiKey}`;
-	}
+	const data = (await res.json()) as {
+		candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
+	};
+	const textParts = data.candidates?.[0]?.content?.parts ?? [];
+	return textParts
+		.filter((p) => typeof p.text === "string")
+		.map((p) => p.text!)
+		.join("")
+		.trim();
+}
+
+/** OpenAI-compatible `chat/completions` call with optional WAV `input_audio`. */
+async function callOpenAiChat(
+	resolved: ResolvedModelCall,
+	model: string,
+	transcript: string,
+	wavBase64: string | undefined,
+): Promise<string> {
+	const url = resolved.baseUrl.endsWith("/chat/completions")
+		? resolved.baseUrl
+		: `${resolved.baseUrl}/chat/completions`;
 
 	const userContent =
 		wavBase64 !== undefined
@@ -97,7 +226,7 @@ async function callChatCompletion(
 
 	const res = await fetch(url, {
 		method: "POST",
-		headers,
+		headers: resolved.headers,
 		body: JSON.stringify({
 			model,
 			temperature: 0.1,
@@ -109,7 +238,7 @@ async function callChatCompletion(
 	});
 	if (!res.ok) {
 		const body = await res.text().catch(() => "");
-		throw new Error(`HTTP ${res.status}: ${body.slice(0, 200)}`);
+		throw new Error(`HTTP ${res.status}: ${body.slice(0, 180)}`);
 	}
 	const data = (await res.json()) as {
 		choices?: Array<{ message?: { content?: string | Array<{ type?: string; text?: string }> } }>;
@@ -126,56 +255,16 @@ async function callChatCompletion(
 	return "";
 }
 
-/**
- * Polishes `transcript` using the requested `model` (default: `google/gemini-2.5-flash-lite`) via Pi Roam's configured
- * model providers. Sends WAV audio alongside the transcript for audio-capable models, falling back to text-only if the
- * gateway rejects `input_audio`, and falling back to the original transcript on any error.
- */
-export async function polishTranscript(
-	self: ObjectSelf<PiRoamPrincipal>,
-	args: {
-		readonly transcript: string;
-		readonly pcmBase64?: string | undefined;
-		readonly sampleRate?: number | undefined;
-		readonly model?: string | undefined;
-	},
-	ctx: Context,
-): Promise<{ readonly text: string; readonly polished: boolean; readonly modelUsed?: string | undefined }> {
-	const model = args.model?.trim() || DEFAULT_MODEL;
-	if (model === "off") return { text: args.transcript, polished: false };
-
-	const preset = POLISH_PRESETS.find((p) => p.id === model);
-	const wantsAudio = preset ? preset.audio : /gemini|inkling-small/i.test(model);
-
-	let wavBase64: string | undefined;
-	if (wantsAudio && args.pcmBase64 && args.sampleRate) {
-		const raw = Buffer.from(args.pcmBase64, "base64");
-		const count = Math.floor(raw.byteLength / 2);
-		if (count > 0) {
-			const pcm = new Int16Array(count);
-			for (let i = 0; i < count; i += 1) pcm[i] = raw.readInt16LE(i * 2);
-			wavBase64 = encodeWav(pcm, args.sampleRate).toString("base64");
-		}
+async function runPolishCall(
+	resolved: ResolvedModelCall,
+	model: string,
+	transcript: string,
+	wavBase64: string | undefined,
+): Promise<string> {
+	if (resolved.api === "google-generative-ai") {
+		return callGeminiGenerateContent(resolved, model, transcript, wavBase64);
 	}
-
-	const auth = await authorizeForModel(self, model, ctx);
-	if (auth === undefined) {
-		return { text: args.transcript, polished: false };
-	}
-
-	try {
-		if (wavBase64 !== undefined) {
-			try {
-				const text = await callChatCompletion(auth, model, args.transcript, wavBase64);
-				if (text !== "") return { text, polished: true, modelUsed: model };
-			} catch {
-				// Gateway/model rejected input_audio — fall back to text-only cleanup with the same model.
-			}
-		}
-		const text = await callChatCompletion(auth, model, args.transcript, undefined);
-		if (text !== "") return { text, polished: true, modelUsed: model };
-		return { text: args.transcript, polished: false };
-	} catch {
-		return { text: args.transcript, polished: false };
-	}
+	return callOpenAiChat(resolved, model, transcript, wavBase64);
 }
+
+

@@ -297,18 +297,21 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 			) : null}
 			{snap.state === "recording" ? (
 				<div className={styles.waveActions}>
-					<select
-						aria-label="Polish model"
-						className={styles.polishSelect}
-						onChange={(event) => snap.onPolishChange?.(event.target.value as PolishPresetId)}
-						value={snap.polishModel}
-					>
-						{POLISH_PRESETS.map((preset) => (
-							<option key={preset.id} value={preset.id}>
-								{preset.label}
-							</option>
-						))}
-					</select>
+					<label className={styles.polishGroup}>
+						<span className={styles.polishLabel}>Polish on stop:</span>
+						<select
+							aria-label="Polish on stop"
+							className={styles.polishSelect}
+							onChange={(event) => snap.onPolishChange?.(event.target.value as PolishPresetId)}
+							value={snap.polishModel}
+						>
+							{POLISH_PRESETS.map((preset) => (
+								<option key={preset.id} value={preset.id}>
+									{preset.label}
+								</option>
+							))}
+						</select>
+					</label>
 					<Button density="compact" hierarchy="tertiary" onClick={() => snap.onCancel?.()}>
 						Esc
 					</Button>
@@ -500,15 +503,21 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 					ctx,
 				),
 			);
-			if (polishResult.kind === "done" && polishResult.value.polished && polishResult.value.text.trim() !== "") {
-				const polishedText = polishResult.value.text.trim();
-				if (polishedText !== cleanFull) {
-					for (let i = 0; i < insertedChunksRef.current; i += 1) {
-						curComposer.undo();
+			if (polishResult.kind === "done") {
+				if (polishResult.value.polished && polishResult.value.text.trim() !== "") {
+					const polishedText = polishResult.value.text.trim();
+					if (polishedText !== cleanFull) {
+						for (let i = 0; i < insertedChunksRef.current; i += 1) {
+							curComposer.undo();
+						}
+						curInsert(polishedText);
+						insertedChunksRef.current = 1;
 					}
-					curInsert(polishedText);
-					insertedChunksRef.current = 1;
+				} else if (polishResult.value.error) {
+					setError(`Polish skipped: ${polishResult.value.error}`);
 				}
+			} else if (polishResult.kind === "failed") {
+				setError(`Polish failed: ${polishResult.error}`);
 			}
 		}
 

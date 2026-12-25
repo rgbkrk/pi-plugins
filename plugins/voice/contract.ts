@@ -6,12 +6,12 @@ import { voicePlugin } from "./plugin.ts";
 /** Maximum base64 PCM payload accepted per dictation (~4 minutes at 16 kHz mono 16-bit PCM). */
 export const MAX_PCM_BASE64 = 12_000_000;
 
-/** Curated fast/cheap polish presets available on Kilo Gateway. */
+/** Curated fast/cheap post-recording polish presets available on Kilo Gateway. */
 export const POLISH_PRESETS = [
-	{ id: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite (audio)", audio: true },
+	{ id: "google/gemini-2.5-flash-lite", label: "Gemini Flash Lite (audio)", audio: true },
 	{ id: "thinkingmachines/inkling-small", label: "Inkling Small (audio)", audio: true },
 	{ id: "thinkingmachines/inkling-2-mini", label: "Inkling 2 Mini (text)", audio: false },
-	{ id: "off", label: "Whisper only", audio: false },
+	{ id: "off", label: "Off (Whisper only)", audio: false },
 ] as const;
 
 export type PolishPresetId = (typeof POLISH_PRESETS)[number]["id"];
@@ -44,6 +44,7 @@ export const VoiceDaemon = voicePlugin.remote("daemon", {
 				text: str(),
 				polished: bool(),
 				modelUsed: opt(str()),
+				error: opt(str()),
 			}),
 		),
 		/** Speaks text aloud via warm `voice serve` Kokoro TTS. */

@@ -1,3 +1,11 @@
+## [0.2.4]
+
+### Fixed
+
+- Resolved `baseUrl` and `api` from `ModelDefinitions` (fixing Kilo Gateway and built-in providers whose `authorize()` returns auth headers only) and added native Gemini `generateContent` audio support.
+- Bound `self.registry(...)` and `thingAs(...)` synchronously inside `host.serve`'s factory (`createPolisher`) instead of inside the `polish` method handler.
+- Clarified the recording bar selector as **Polish on stop:** and surfaced polish errors in the UI instead of silently skipping.
+
 ## [0.2.3]
 
 ### Added
