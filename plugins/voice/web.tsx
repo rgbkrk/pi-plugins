@@ -404,10 +404,43 @@ function composerSnapshot(value: readonly unknown[]): string {
 		.join("");
 }
 
+/** Reads the last 2 visible messages in this conversation to give the polish model accurate domain vocabulary. */
+function readRecentConversationContext(anchor: Element | null): string | undefined {
+	const root = anchor?.closest("[data-attach-drop]");
+	if (!root) return undefined;
+	const nodes = Array.from(root.querySelectorAll("[data-transcript-answer], [data-transcript-user]"));
+	if (nodes.length === 0) return undefined;
+	const recent = nodes.slice(-2);
+	const parts: string[] = [];
+	for (const node of recent) {
+		const role = node.hasAttribute("data-transcript-answer") ? "Assistant" : "User";
+		const text = (node.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 700);
+		if (text !== "") parts.push(`${role}: ${text}`);
+	}
+	const combined = parts.join("\n").slice(0, 1_600);
+	return combined || undefined;
+}
+
+/** Triggers a subtle settle wobble + soft glow on the composer field to show that the polish pass landed. */
+function wobbleComposerField(anchor: Element | null): void {
+	const field = anchor?.closest("[data-composer-field]");
+	if (!(field instanceof HTMLElement) || typeof field.animate !== "function") return;
+	field.animate(
+		[
+			{ transform: "translateY(0) scale(1)", boxShadow: "0 0 0 0 rgba(37, 99, 235, 0)" },
+			{ transform: "translateY(-1.5px) scale(1.004)", boxShadow: "0 0 0 3px rgba(37, 99, 235, 0.22)" },
+			{ transform: "translateY(1px) scale(0.998)", boxShadow: "0 0 0 2px rgba(37, 99, 235, 0.14)" },
+			{ transform: "translateY(0) scale(1)", boxShadow: "0 0 0 0 rgba(37, 99, 235, 0)" },
+		],
+		{ duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+	);
+}
+
 /** Composer mic button with live pause-chunked streaming + editable plain-text LLM polish on Stop. */
 function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const myKey = whereKey(where);
+	const wrapRef = useRef<HTMLSpanElement>(null);
 	const composerActions = Composer.useActions();
 	const daemon = useHeld(VoiceDaemon, PARAMS, NO_READ);
 	const action = useAction(daemon.kind === "ready" ? daemon.held : undefined);
@@ -556,6 +589,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		}
 
 		let finalText = fallbackTranscript;
+		let didPolish = false;
+		const recentContext = readRecentConversationContext(wrapRef.current);
 		if ((rec.everHadSpeech || tailPcmBase64) && curDaemon.kind === "ready") {
 			const finishResult = await curAction.overlap((ctx) =>
 				curDaemon.held.plain.finish(
@@ -565,6 +600,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 						sampleRate: TARGET_SAMPLE_RATE,
 						model: chosenPolish,
 						fallbackTranscript: fallbackTranscript || undefined,
+						recentContext,
 					},
 					ctx,
 				),
@@ -572,6 +608,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			if (finishResult.kind === "done") {
 				const cleaned = cleanTranscript(finishResult.value.text, false);
 				if (cleaned !== "") finalText = cleaned;
+				didPolish = finishResult.value.polished;
 				if (!finishResult.value.polished && finishResult.value.error) {
 					setError(`Polish skipped: ${finishResult.value.error}`);
 				}
@@ -592,6 +629,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			}
 			curInsert(finalText);
 			insertedChunksRef.current = 1;
+			if (didPolish) wobbleComposerField(wrapRef.current);
 		}
 
 		setState("idle");
@@ -741,7 +779,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	useCommand(DictateCommand, toggle);
 
 	return (
-		<span className={styles.wrap} data-voice-dictate="">
+		<span className={styles.wrap} data-voice-dictate="" ref={wrapRef}>
 			{error !== null ? (
 				<button className={styles.errorPill} onClick={() => setError(null)} type="button">
 					{error}

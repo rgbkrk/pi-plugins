@@ -77,6 +77,7 @@ export const VoiceDaemon = voicePlugin.remote("daemon", {
 				sampleRate: int(),
 				model: opt(str({ max: 128 })),
 				fallbackTranscript: opt(str({ max: 32_000 })),
+				recentContext: opt(str({ max: 2_000 })),
 			}),
 			obj({
 				text: str(),

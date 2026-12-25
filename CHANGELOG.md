@@ -1,3 +1,10 @@
+## [0.2.8]
+
+### Added
+
+- Conversation-aware polishing: passes the last 2 messages in the active conversation as vocabulary context so project/repo/symbol names spell accurately without hardcoded word lists.
+- Subtle 420ms settle wobble + soft glow on the composer field when the polish pass lands (inspired by nteract Pages).
+
 ## [0.2.7]
 
 ### Changed

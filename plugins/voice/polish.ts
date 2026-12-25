@@ -17,9 +17,9 @@ import { encodeWav } from "./daemon-client.ts";
 
 const SYSTEM_PROMPT = [
 	"You clean up voice-dictated messages for a software engineer.",
-	"Use the attached audio (when provided) together with the rough Whisper transcript to produce the exact intended message.",
-	"Fix misheard technical terms, repository/tool names (like rgbkrk, nteract, Automerge, pi-plugins, voice serve, Kilo Gateway, FFmpeg), punctuation, and verbal false starts while preserving the speaker's exact meaning, tone, and wording.",
-	"Do not summarize, do not answer the message, and do not add commentary.",
+	"Use the attached audio (when provided) together with the rough Whisper transcript and optional recent conversation context to produce the exact intended message.",
+	"Fix misheard technical terms, proper nouns, repository/tool names, punctuation, and verbal false starts while preserving the speaker's exact meaning, tone, and wording.",
+	"Use the recent conversation context ONLY for accurate spelling of names and technical terms; never summarize, never answer the message, and never add commentary.",
 	"Output ONLY the cleaned message text.",
 ].join(" ");
 
@@ -107,6 +107,7 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 			readonly pcm?: Int16Array | undefined;
 			readonly sampleRate?: number | undefined;
 			readonly model?: string | undefined;
+			readonly recentContext?: string | undefined;
 		},
 		ctx: Context,
 	): Promise<{
@@ -134,13 +135,13 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 		try {
 			if (wavBase64 !== undefined) {
 				try {
-					const text = await runPolishCall(resolved, model, args.transcript, wavBase64);
+					const text = await runPolishCall(resolved, model, args.transcript, wavBase64, args.recentContext);
 					if (text !== "") return { text, polished: true, modelUsed: model };
 				} catch {
 					// Model/gateway rejected audio — fall back to text-only polish with the same model.
 				}
 			}
-			const text = await runPolishCall(resolved, model, args.transcript, undefined);
+			const text = await runPolishCall(resolved, model, args.transcript, undefined, args.recentContext);
 			if (text !== "") return { text, polished: true, modelUsed: model };
 			return { text: args.transcript, polished: false, error: "Polish returned empty text" };
 		} catch (err) {
@@ -153,20 +154,33 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 	};
 }
 
+function buildUserPrompt(transcript: string, recentContext?: string): string {
+	const ctx = recentContext?.trim();
+	if (ctx) {
+		return [
+			"Recent conversation context (for spelling of names and terms only):",
+			ctx,
+			"",
+			"Rough Whisper transcript:",
+			transcript,
+			"",
+			"Return ONLY the cleaned message text:",
+		].join("\n");
+	}
+	return `Rough Whisper transcript:\n${transcript}\n\nReturn ONLY the cleaned message text:`;
+}
+
 /** Native Gemini `generateContent` call with optional inline WAV audio. */
 async function callGeminiGenerateContent(
 	resolved: ResolvedModelCall,
 	model: string,
 	transcript: string,
 	wavBase64: string | undefined,
+	recentContext: string | undefined,
 ): Promise<string> {
 	const modelPath = model.startsWith("models/") ? model : `models/${model}`;
 	const url = `${resolved.baseUrl}/${modelPath}:generateContent`;
-	const parts: Array<Record<string, unknown>> = [
-		{
-			text: `Rough Whisper transcript:\n${transcript}\n\nReturn ONLY the cleaned message text:`,
-		},
-	];
+	const parts: Array<Record<string, unknown>> = [{ text: buildUserPrompt(transcript, recentContext) }];
 	if (wavBase64 !== undefined) {
 		parts.push({
 			inlineData: {
@@ -206,24 +220,26 @@ async function callOpenAiChat(
 	model: string,
 	transcript: string,
 	wavBase64: string | undefined,
+	recentContext: string | undefined,
 ): Promise<string> {
 	const url = resolved.baseUrl.endsWith("/chat/completions")
 		? resolved.baseUrl
 		: `${resolved.baseUrl}/chat/completions`;
 
+	const promptText = buildUserPrompt(transcript, recentContext);
 	const userContent =
 		wavBase64 !== undefined
 			? [
 					{
 						type: "text",
-						text: `Rough Whisper transcript:\n${transcript}\n\nReturn ONLY the cleaned message text:`,
+						text: promptText,
 					},
 					{
 						type: "input_audio",
 						input_audio: { data: wavBase64, format: "wav" },
 					},
 				]
-			: `Rough Whisper transcript:\n${transcript}\n\nReturn ONLY the cleaned message text:`;
+			: promptText;
 
 	const res = await fetch(url, {
 		method: "POST",
@@ -261,11 +277,12 @@ async function runPolishCall(
 	model: string,
 	transcript: string,
 	wavBase64: string | undefined,
+	recentContext: string | undefined,
 ): Promise<string> {
 	if (resolved.api === "google-generative-ai") {
-		return callGeminiGenerateContent(resolved, model, transcript, wavBase64);
+		return callGeminiGenerateContent(resolved, model, transcript, wavBase64, recentContext);
 	}
-	return callOpenAiChat(resolved, model, transcript, wavBase64);
+	return callOpenAiChat(resolved, model, transcript, wavBase64, recentContext);
 }
 
 

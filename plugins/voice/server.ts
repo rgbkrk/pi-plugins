@@ -69,7 +69,7 @@ export default defineFacet((host, self) => {
 					const text = await streamTranscribe(bufferToInt16(raw), sampleRate);
 					return { text };
 				},
-				finish: async ({ sessionId, tailPcmBase64, sampleRate, model, fallbackTranscript }, ctx) => {
+				finish: async ({ sessionId, tailPcmBase64, sampleRate, model, fallbackTranscript, recentContext }, ctx) => {
 					if (sampleRate < 8_000 || sampleRate > 96_000) {
 						throw new Error("sampleRate must be between 8000 and 96000");
 					}
@@ -102,6 +102,7 @@ export default defineFacet((host, self) => {
 							pcm: fullPcm,
 							sampleRate: rec?.sampleRate ?? sampleRate,
 							model,
+							recentContext,
 						},
 						ctx,
 					);
