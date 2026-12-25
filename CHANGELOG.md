@@ -1,3 +1,11 @@
+## [0.2.10]
+
+### Changed
+
+- Wrapped editable dictated text in `<transcript>…</transcript>` automatically (no extra toggle in the recording bar) so models recognize voice-dictated spans while every word stays directly editable.
+- Broadened the polish prompt to use recent conversation context for semantic/homophone disambiguation as well as spelling.
+- Made the composer settle wobble + outline pulse noticeably clearer (520ms, unclipped outline) when rolling and final polish passes land.
+
 ## [0.2.9]
 
 ### Added

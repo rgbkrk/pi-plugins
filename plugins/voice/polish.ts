@@ -17,9 +17,9 @@ import { encodeWav } from "./daemon-client.ts";
 
 const SYSTEM_PROMPT = [
 	"You clean up voice-dictated messages for a software engineer.",
-	"Use the attached audio (when provided) together with the rough Whisper transcript and optional recent conversation context to produce the exact intended message.",
-	"Fix misheard technical terms, proper nouns, repository/tool names, punctuation, and verbal false starts while preserving the speaker's exact meaning, tone, and wording.",
-	"Use the recent conversation context ONLY for accurate spelling of names and technical terms; never summarize, never answer the message, and never add commentary.",
+	"Use the attached audio (when provided) together with the rough Whisper transcript and recent conversation context to produce the exact intended message.",
+	"Use the conversation context to disambiguate homophones, technical terms, proper nouns, and intent while preserving the speaker's exact meaning, tone, and wording.",
+	"Fix punctuation and verbal false starts, but never summarize, never answer the message, and never add commentary.",
 	"Output ONLY the cleaned message text.",
 ].join(" ");
 
@@ -158,7 +158,7 @@ function buildUserPrompt(transcript: string, recentContext?: string): string {
 	const ctx = recentContext?.trim();
 	if (ctx) {
 		return [
-			"Recent conversation context (for spelling of names and terms only):",
+			"Recent conversation context (use to disambiguate meaning and spelling; do NOT answer it):",
 			ctx,
 			"",
 			"Rough Whisper transcript:",

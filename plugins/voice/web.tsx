@@ -424,18 +424,26 @@ function readRecentConversationContext(anchor: Element | null): string | undefin
 	return combined || undefined;
 }
 
-/** Triggers a subtle settle wobble + soft glow on the composer field to show that the polish pass landed. */
+/** Wraps editable dictated text in `<transcript>…</transcript>` so models recognize voice-dictated spans. */
+function wrapDictated(text: string): string {
+	const trimmed = text.trim();
+	if (trimmed === "") return "";
+	if (trimmed.startsWith("<transcript>") && trimmed.endsWith("</transcript>")) return trimmed;
+	return `<transcript>${trimmed}</transcript>`;
+}
+
+/** Triggers a noticeable settle wobble + soft shimmer on the composer panel to show a polish pass landed. */
 function wobbleComposerField(anchor: Element | null): void {
-	const field = anchor?.closest("[data-composer-field]");
-	if (!(field instanceof HTMLElement) || typeof field.animate !== "function") return;
-	field.animate(
+	const target = anchor?.closest("[data-composer-field]") ?? anchor?.closest("[data-composer]");
+	if (!(target instanceof HTMLElement) || typeof target.animate !== "function") return;
+	target.animate(
 		[
-			{ transform: "translateY(0) scale(1)", boxShadow: "0 0 0 0 rgba(37, 99, 235, 0)" },
-			{ transform: "translateY(-1.5px) scale(1.004)", boxShadow: "0 0 0 3px rgba(37, 99, 235, 0.22)" },
-			{ transform: "translateY(1px) scale(0.998)", boxShadow: "0 0 0 2px rgba(37, 99, 235, 0.14)" },
-			{ transform: "translateY(0) scale(1)", boxShadow: "0 0 0 0 rgba(37, 99, 235, 0)" },
+			{ transform: "translateY(0) scale(1)", outline: "2px solid rgba(37, 99, 235, 0)", outlineOffset: "0px" },
+			{ transform: "translateY(-2.5px) scale(1.008)", outline: "2px solid rgba(37, 99, 235, 0.45)", outlineOffset: "2px" },
+			{ transform: "translateY(1.5px) scale(0.996)", outline: "2px solid rgba(37, 99, 235, 0.25)", outlineOffset: "1px" },
+			{ transform: "translateY(0) scale(1)", outline: "2px solid rgba(37, 99, 235, 0)", outlineOffset: "0px" },
 		],
-		{ duration: 420, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
+		{ duration: 520, easing: "cubic-bezier(0.22, 1, 0.36, 1)" },
 	);
 }
 
@@ -555,7 +563,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 								for (let i = 0; i < insertedChunksRef.current; i += 1) {
 									curComposer.undo();
 								}
-								curInsert(cp.value.text.trim());
+								curInsert(wrapDictated(cp.value.text));
 								insertedChunksRef.current = 1;
 								if (cp.value.polished) wobbleComposerField(wrapRef.current);
 							}
@@ -683,7 +691,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			for (let i = 0; i < insertedChunksRef.current; i += 1) {
 				curComposer.undo();
 			}
-			curInsert(finalText);
+			curInsert(wrapDictated(finalText));
 			insertedChunksRef.current = 1;
 			if (didPolish) wobbleComposerField(wrapRef.current);
 		}
