@@ -264,35 +264,36 @@ export function WordgardComposer(props: ComposerProps) {
 		});
 	}, []);
 
-	/** Uploads `files` via the active Pi Roam `attach` part and inserts their mention chips. */
+	/** Uploads `files` via the active Pi Roam `attach` part (`Attach.upload`) and inserts their mention chips. */
 	const attachFiles = useCallback(
 		(files: readonly File[]) => {
-			const fn = latestRef.current.attachFn;
-			if (!fn || files.length === 0) return;
+			const attacher = latestRef.current.attachFn;
+			if (!attacher || files.length === 0) return;
 			for (const file of files) {
 				setUploading((n) => n + 1);
-				void latestRef.current
-					.overlap((ctx) => fn(file, ctx))
-					.then((res) => {
-						if (res.kind === "failed") {
-							setError(res.error);
-							return;
-						}
-						const ans = res.value;
-						if (ans.kind === "attached") {
-							insertValue([
-								{
-									kind: "mention",
-									id: crypto.randomUUID(),
-									type: ans.mention.type,
-									subject: ans.mention.subject as MentionLeafValue["subject"],
-									label: ans.mention.label,
-								},
-							]);
-						} else if (ans.kind === "failed") {
-							setError(typeof ans.why === "string" ? ans.why : "Upload failed");
-						}
-					})
+				const controller = new AbortController();
+				void attacher
+					.upload(file, () => {}, controller.signal)
+					.then(
+						(ans) => {
+							if (ans.kind === "landed") {
+								insertValue([
+									{
+										kind: "mention",
+										id: crypto.randomUUID(),
+										type: ans.mention.type,
+										subject: ans.mention.subject as MentionLeafValue["subject"],
+										label: ans.mention.label,
+									},
+								]);
+							} else if (ans.kind === "failed") {
+								setError(typeof ans.why === "string" ? ans.why : "Upload failed");
+							}
+						},
+						(err) => {
+							setError(err instanceof Error ? err.message : "Upload failed");
+						},
+					)
 					.finally(() => setUploading((n) => Math.max(0, n - 1)));
 			}
 		},

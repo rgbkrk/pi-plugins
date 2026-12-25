@@ -1,3 +1,13 @@
+## [0.3.4]
+
+### Fixed
+
+- Fixed file & image uploads (`attach.upload(file, progress, signal)` + `ans.kind === "landed"`), restoring pasted images, `+` file attach, drag-and-drop, and `rgbkrk.page-annotate` screenshot attachments in the Wordgard composer.
+
+### Added
+
+- Added `link()` (`[text](href)`) and `strikethrough()` (`~~text~~`) marks to the Wordgard composer schema and Markdown serializer.
+
 ## [0.3.3]
 
 ### Fixed

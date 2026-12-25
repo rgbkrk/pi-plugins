@@ -14,8 +14,10 @@ import {
 	codeBlock,
 	emphasis,
 	lineBreak,
+	link,
 	orderedList,
 	paragraph,
+	strikethrough,
 	strong,
 } from "wordgard/schema";
 import { GardState, Transaction } from "wordgard/state";
@@ -26,9 +28,11 @@ import {
 	CodeBlock,
 	Emphasis,
 	LineBreak,
+	Link,
 	ListItem,
 	OrderedList,
 	Paragraph,
+	Strikethrough,
 	Strong,
 } from "wordgard/types";
 
@@ -159,7 +163,9 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		lineBreak(),
 		strong(),
 		emphasis(),
+		strikethrough(),
 		code(),
+		link(),
 		codeBlock(),
 		bulletList(),
 		orderedList(),
@@ -249,9 +255,15 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 				const hasCode = Code.isInSet(marks);
 				const hasStrong = Strong.isInSet(marks);
 				const hasEm = Emphasis.isInSet(marks);
+				const hasStrike = Strikethrough.isInSet(marks);
+				const linkMark = marks.find((m) => m.type === Link) as { param?: { href?: string } } | undefined;
 				if (hasCode) chunk = `\`${chunk}\``;
 				if (hasStrong) chunk = `**${chunk}**`;
 				if (hasEm) chunk = `*${chunk}*`;
+				if (hasStrike) chunk = `~~${chunk}~~`;
+				if (linkMark && typeof linkMark.param?.href === "string" && linkMark.param.href !== "") {
+					chunk = `[${chunk}](${linkMark.param.href})`;
+				}
 				pushText(chunk);
 			}
 		}
