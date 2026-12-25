@@ -1,3 +1,9 @@
+## [0.2.2]
+
+### Added
+
+- 2-pass dictation cleanup: filters `<350ms` breath blips and short-chunk Whisper silence hallucinations during live streaming, then runs a single full-audio Whisper pass on Stop and replaces the rough streamed chunks in-place via composer undo steps (preserving existing text and chips).
+
 ## [0.2.1]
 
 ### Added

@@ -4,7 +4,7 @@
 // 2. Live scrolling waveform bar (`slot: "below"`) right in the composer area while recording/transcribing.
 // 3. Read-aloud button in `AnswerFoot`: sends any finished assistant answer to `voice serve` Kokoro TTS.
 
-import { Button, IconButton, Tooltip } from "@earendil-works/elanor-react";
+import { Button, Composer, IconButton, Tooltip } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	type Command,
@@ -193,10 +193,13 @@ function formatElapsed(seconds: number): string {
 }
 
 /** Removes common Whisper silence artifacts so quiet pauses don't insert junk. */
-function cleanTranscript(raw: string): string {
+function cleanTranscript(raw: string, shortChunk: boolean): string {
 	const text = raw.replace(/\s+/g, " ").trim();
 	if (text === "") return "";
 	if (/^(\[.*\]|\(.*\)|\.+|,+|-+)$/.test(text)) return "";
+	if (shortChunk && /^(you|thank you|thanks|thanks for watching|bye|okay|oh|uh|um)[.!?]?$/i.test(text)) {
+		return "";
+	}
 	return text;
 }
 
@@ -211,7 +214,9 @@ function chunkRms(samples: Float32Array): number {
 }
 
 const PAUSE_FLUSH_MS = 650;
+const MIN_SPEECH_MS = 350;
 const MAX_PHRASE_MS = 12_000;
+const MAX_FULL_PASS_MS = 90_000;
 const PRE_ROLL_CHUNKS = 3;
 
 type RecorderSession = {
@@ -222,7 +227,12 @@ type RecorderSession = {
 	readonly sampleRate: number;
 	preRoll: Float32Array[];
 	phraseChunks: Float32Array[];
+	/** Full continuous audio from first detected speech to Stop, used for Pass 2 clean full-context re-transcription. */
+	fullChunks: Float32Array[];
+	fullMs: number;
+	everHadSpeech: boolean;
 	hasSpeech: boolean;
+	speechMs: number;
 	phraseMs: number;
 	silenceMs: number;
 	noiseFloor: number;
@@ -273,10 +283,11 @@ function DictateWaveformBar({ where }: ComposerButtonProps) {
 	);
 }
 
-/** Composer mic button with pause-chunked live streaming dictation via warm `voice serve`. */
+/** Composer mic button with 2-pass dictation: live pause-chunked streaming + full-audio cleanup pass on Stop. */
 function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const myKey = whereKey(where);
+	const composerActions = Composer.useActions();
 	const daemon = useHeld(VoiceDaemon, PARAMS, NO_READ);
 	const action = useAction(daemon.kind === "ready" ? daemon.held : undefined);
 
@@ -284,13 +295,13 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const [error, setError] = useState<string | null>(null);
 	const recorderRef = useRef<RecorderSession | null>(null);
 	const queueRef = useRef<Promise<void>>(Promise.resolve());
-	const insertedAnyRef = useRef(false);
+	const insertedChunksRef = useRef(0);
 	const inFlightRef = useRef(0);
 	const barsRef = useRef<WaveSample[]>([...EMPTY_BARS]);
 	const elapsedRef = useRef(0);
 
-	const latestRef = useRef({ daemon, action, insert, t, myKey });
-	latestRef.current = { daemon, action, insert, t, myKey };
+	const latestRef = useRef({ daemon, action, insert, composerActions, t, myKey });
+	latestRef.current = { daemon, action, insert, composerActions, t, myKey };
 
 	const publish = useCallback(
 		(
@@ -316,7 +327,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	);
 
 	const enqueueTranscribe = useCallback(
-		(chunks: readonly Float32Array[], sampleRate: number) => {
+		(chunks: readonly Float32Array[], sampleRate: number, shortChunk: boolean) => {
 			const pcmBase64 = encodePcm16Base64(chunks, sampleRate, TARGET_SAMPLE_RATE);
 			if (pcmBase64 === "") return;
 			inFlightRef.current += 1;
@@ -332,9 +343,9 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 						setError(result.error);
 						return;
 					}
-					const text = cleanTranscript(result.value.text);
+					const text = cleanTranscript(result.value.text, shortChunk);
 					if (text !== "") {
-						insertedAnyRef.current = true;
+						insertedChunksRef.current += 1;
 						curInsert(text);
 					}
 				} finally {
@@ -385,15 +396,44 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			publish("idle", null, null);
 			return;
 		}
-		if (rec.hasSpeech && rec.phraseChunks.length > 0) {
-			enqueueTranscribe(rec.phraseChunks, rec.sampleRate);
-		}
 		setState("transcribing");
 		publish("transcribing", null, null);
+
+		// Wait for any in-flight live streaming chunks to finish first so undo count is exact.
 		await queueRef.current;
+
+		// Pass 2: if we captured speech (within the 90s full-pass cap), run one clean full-audio Whisper pass
+		// over the entire continuous recording (no mid-sentence chunk cuts) and replace the rough streamed chunks.
+		let replacedWithFull = false;
+		if (rec.everHadSpeech && rec.fullChunks.length > 0 && rec.fullMs <= MAX_FULL_PASS_MS) {
+			const pcmBase64 = encodePcm16Base64(rec.fullChunks, rec.sampleRate, TARGET_SAMPLE_RATE);
+			const { daemon: curDaemon, action: curAction, insert: curInsert, composerActions: curComposer } = latestRef.current;
+			if (pcmBase64 !== "" && curDaemon.kind === "ready") {
+				const fullResult = await curAction.run((ctx) =>
+					curDaemon.held.plain.transcribe({ pcmBase64, sampleRate: TARGET_SAMPLE_RATE }, ctx),
+				);
+				if (fullResult.kind === "done") {
+					const cleanFull = cleanTranscript(fullResult.value.text, false);
+					if (cleanFull !== "") {
+						// Pop each rough streamed chunk (each insert was 1 undo step) and insert the clean full transcript.
+						for (let i = 0; i < insertedChunksRef.current; i += 1) {
+							curComposer.undo();
+						}
+						curInsert(cleanFull);
+						insertedChunksRef.current = 1;
+						replacedWithFull = true;
+					}
+				}
+			}
+		} else if (rec.hasSpeech && rec.speechMs >= MIN_SPEECH_MS && rec.phraseChunks.length > 0) {
+			// For very long recordings (>90s), just flush the remaining tail chunk.
+			enqueueTranscribe(rec.phraseChunks, rec.sampleRate, rec.speechMs < 1_000);
+			await queueRef.current;
+		}
+
 		setState("idle");
 		publish("idle", null, null);
-		if (insertedAnyRef.current) {
+		if (replacedWithFull || insertedChunksRef.current > 0) {
 			focus();
 		} else {
 			setError((cur) => cur ?? t("noSpeech"));
@@ -412,7 +452,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 
 	const startRecording = useCallback(async () => {
 		setError(null);
-		insertedAnyRef.current = false;
+		insertedChunksRef.current = 0;
 		barsRef.current = [...EMPTY_BARS];
 		elapsedRef.current = 0;
 		if (!navigator.mediaDevices?.getUserMedia) {
@@ -432,7 +472,11 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				sampleRate: context.sampleRate,
 				preRoll: [],
 				phraseChunks: [],
+				fullChunks: [],
+				fullMs: 0,
+				everHadSpeech: false,
 				hasSpeech: false,
+				speechMs: 0,
 				phraseMs: 0,
 				silenceMs: 0,
 				noiseFloor: 0.004,
@@ -455,6 +499,11 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				barsRef.current = [...barsRef.current.slice(1), { level, speech: isSpeech }];
 				publish("recording", onStop, onCancel);
 
+				if (rec.everHadSpeech && rec.fullMs <= MAX_FULL_PASS_MS) {
+					rec.fullChunks.push(copy);
+					rec.fullMs += chunkMs;
+				}
+
 				if (!rec.hasSpeech) {
 					if (!isSpeech) {
 						rec.noiseFloor = rec.noiseFloor * 0.92 + rms * 0.08;
@@ -462,9 +511,16 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 						if (rec.preRoll.length > PRE_ROLL_CHUNKS) rec.preRoll.shift();
 						return;
 					}
+					// Speech just started: include pre-roll so the opening syllable isn't clipped.
+					if (!rec.everHadSpeech) {
+						rec.everHadSpeech = true;
+						rec.fullChunks = [...rec.preRoll, copy];
+						rec.fullMs = (rec.preRoll.length + 1) * chunkMs;
+					}
 					rec.hasSpeech = true;
 					rec.phraseChunks = [...rec.preRoll, copy];
 					rec.preRoll = [];
+					rec.speechMs = chunkMs;
 					rec.phraseMs = chunkMs;
 					rec.silenceMs = 0;
 					return;
@@ -473,6 +529,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				rec.phraseChunks.push(copy);
 				rec.phraseMs += chunkMs;
 				if (isSpeech) {
+					rec.speechMs += chunkMs;
 					rec.silenceMs = 0;
 				} else {
 					rec.silenceMs += chunkMs;
@@ -480,11 +537,16 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 
 				if (rec.silenceMs >= PAUSE_FLUSH_MS || rec.phraseMs >= MAX_PHRASE_MS) {
 					const toFlush = rec.phraseChunks;
+					const spokenMs = rec.speechMs;
 					rec.phraseChunks = [];
 					rec.hasSpeech = false;
+					rec.speechMs = 0;
 					rec.phraseMs = 0;
 					rec.silenceMs = 0;
-					enqueueTranscribe(toFlush, rec.sampleRate);
+					// Ignore tiny <350ms breath/click blips so Whisper doesn't hallucinate stray words.
+					if (spokenMs >= MIN_SPEECH_MS) {
+						enqueueTranscribe(toFlush, rec.sampleRate, spokenMs < 1_000);
+					}
 				}
 			};
 
