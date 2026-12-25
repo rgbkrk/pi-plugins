@@ -1,6 +1,6 @@
 {
 	"name": "rgbkrk-pi-plugins",
-	"version": "0.2.10",
+	"version": "0.3.0",
 	"type": "module",
 	"chord": {
 		"plugins": ["plugins/*"]
@@ -12,6 +12,9 @@
 	},
 	"engines": {
 		"node": ">=26.15.1"
+	},
+	"dependencies": {
+		"wordgard": "^0.8.0"
 	},
 	"peerDependencies": {
 		"@earendil-works/pi-roam": "^1.10.0"

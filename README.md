@@ -7,6 +7,7 @@ A collection of quality-of-life plugins for [Pi Roam](https://pi.dev).
 - **`rgbkrk.add-to-chat`** (`plugins/add-to-chat/`) — Select any text in an assistant message to show a floating **Add to chat** button and inline composer; submitting adds the quote and your reply as a structured annotation chip in the session composer.
 - **`rgbkrk.page-annotate`** (`plugins/page-annotate/`) — Click the **Annotate page** icon in the composer controls (or `⌘K` → **Annotate page**) to overlay a live annotation canvas over Pi Roam. Rapid-fire place boxes, arrows, pins, or freehand marks, type comments directly, and attach an annotated retina PNG screenshot + structured notes to the session composer.
 - **`rgbkrk.voice`** (`plugins/voice/`) — Local voice dictation (Whisper STT) in the session composer and **Read aloud** (Kokoro TTS) under assistant messages via your local `rgbkrk/voice` `voiced` daemon.
+- **`rgbkrk.composer`** (`plugins/composer/`) — Wordgard-powered rich text composer replacing Pi Roam's default composer with Markdown blocks, inline mention/annotation chips, editable `<transcript>` spans, and atomic range splices with exact-span polish shimmer.
 
 ## Install
 

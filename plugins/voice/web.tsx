@@ -36,6 +36,7 @@ import {
 	composerPart,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { getRichComposer } from "../composer/bridge.ts";
 import {
 	formatTranscriptChipLabel,
 	POLISH_PRESETS,
@@ -447,12 +448,21 @@ function wobbleComposerField(anchor: Element | null): void {
 	);
 }
 
+/** Safe wrapper around Elanor's `Composer.useActions()` so Voice works in both Elanor and Wordgard composers. */
+function useOptionalElanorActions() {
+	try {
+		return Composer.useActions();
+	} catch {
+		return null;
+	}
+}
+
 /** Composer mic button with live pause-chunked streaming + editable plain-text LLM polish on Stop. */
 function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
 	const myKey = whereKey(where);
 	const wrapRef = useRef<HTMLSpanElement>(null);
-	const composerActions = Composer.useActions();
+	const composerActions = useOptionalElanorActions();
 	const daemon = useHeld(VoiceDaemon, PARAMS, NO_READ);
 	const action = useAction(daemon.kind === "ready" ? daemon.held : undefined);
 	const [polishModel] = usePreference(VoicePolishModel);
@@ -469,8 +479,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 	const barsRef = useRef<WaveSample[]>([...EMPTY_BARS]);
 	const elapsedRef = useRef(0);
 
-	const latestRef = useRef({ daemon, action, insert, composerActions, t, myKey, polishModel });
-	latestRef.current = { daemon, action, insert, composerActions, t, myKey, polishModel };
+	const latestRef = useRef({ daemon, action, insert, composerActions, t, myKey, polishModel, where });
+	latestRef.current = { daemon, action, insert, composerActions, t, myKey, polishModel, where };
 
 	const publish = useCallback(
 		(
@@ -509,6 +519,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 						insert: curInsert,
 						composerActions: curComposer,
 						polishModel: chosenPolish,
+						where: curWhere,
 					} = latestRef.current;
 					if (curDaemon.kind !== "ready") return;
 					const result = await curAction.overlap((ctx) =>
@@ -518,12 +529,17 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 						setError(result.error);
 						return;
 					}
+					const rich = getRichComposer(curWhere);
 					const text = cleanTranscript(result.value.text, shortChunk);
 					if (text !== "") {
 						insertedChunksRef.current += 1;
 						streamedTextsRef.current.push(text);
 						unpolishedTextsRef.current.push(text);
-						curInsert(text);
+						if (rich !== undefined) {
+							rich.appendDictated(sessionId, text);
+						} else {
+							curInsert(text);
+						}
 					}
 					unpolishedMsRef.current += chunkDurationMs;
 
@@ -536,7 +552,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 							unpolishedMsRef.current >= ROLLING_POLISH_MAX_MS);
 
 					if (shouldCheckpoint) {
-						const beforeCheckpoint = composerSnapshot(curComposer.getValue());
+						const beforeCheckpoint = curComposer ? composerSnapshot(curComposer.getValue()) : "";
 						const fallbackSegment = unpolishedTextsRef.current.join(" ").trim();
 						unpolishedTextsRef.current = [];
 						unpolishedMsRef.current = 0;
@@ -555,17 +571,24 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 							),
 						);
 						if (cp.kind === "done" && cp.value.text.trim() !== "") {
-							const afterCheckpoint = composerSnapshot(curComposer.getValue());
-							const untouched =
-								afterCheckpoint === beforeCheckpoint &&
-								!(insertedChunksRef.current > 0 && afterCheckpoint.trim() === "");
-							if (untouched) {
-								for (let i = 0; i < insertedChunksRef.current; i += 1) {
-									curComposer.undo();
+							const curRich = getRichComposer(curWhere);
+							if (curRich !== undefined) {
+								if (curRich.hasSpan(sessionId)) {
+									curRich.spliceDictated(sessionId, cp.value.text.trim(), { flash: cp.value.polished });
 								}
-								curInsert(wrapDictated(cp.value.text));
-								insertedChunksRef.current = 1;
-								if (cp.value.polished) wobbleComposerField(wrapRef.current);
+							} else if (curComposer !== null) {
+								const afterCheckpoint = composerSnapshot(curComposer.getValue());
+								const untouched =
+									afterCheckpoint === beforeCheckpoint &&
+									!(insertedChunksRef.current > 0 && afterCheckpoint.trim() === "");
+								if (untouched) {
+									for (let i = 0; i < insertedChunksRef.current; i += 1) {
+										curComposer.undo();
+									}
+									curInsert(wrapDictated(cp.value.text));
+									insertedChunksRef.current = 1;
+									if (cp.value.polished) wobbleComposerField(wrapRef.current);
+								}
 							}
 						}
 					}
@@ -628,6 +651,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			insert: curInsert,
 			composerActions: curComposer,
 			polishModel: chosenPolish,
+			where: curWhere,
 		} = latestRef.current;
 		const nextPhase = chosenPolish !== "off" ? "polishing" : "transcribing";
 		setState(nextPhase);
@@ -640,13 +664,19 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				? encodePcm16Base64(rec.phraseChunks, rec.sampleRate, TARGET_SAMPLE_RATE)
 				: undefined;
 		const fallbackTranscript = streamedTextsRef.current.join(" ").trim();
-		const beforeFinish = composerSnapshot(curComposer.getValue());
+		const richAtStop = getRichComposer(curWhere);
+		const beforeFinish = curComposer ? composerSnapshot(curComposer.getValue()) : "";
+		const alreadyCleared =
+			richAtStop !== undefined
+				? insertedChunksRef.current > 0 && richAtStop.isEmpty()
+				: insertedChunksRef.current > 0 && beforeFinish.trim() === "";
 
 		// If the user already cleared/sent the composer while recording, skip polish and stay out of their way.
-		if (insertedChunksRef.current > 0 && beforeFinish.trim() === "") {
+		if (alreadyCleared) {
 			if (curDaemon.kind === "ready") {
 				void curAction.overlap((ctx) => curDaemon.held.plain.discard({ sessionId: rec.sessionId }, ctx));
 			}
+			richAtStop?.finishSpan(rec.sessionId);
 			setState("idle");
 			publish("idle", null, null);
 			return;
@@ -681,19 +711,27 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			}
 		}
 
-		// Friendly to bypassing polish: if the user already hit Send (composer emptied) or edited the draft
-		// while polishing was in flight, never undo or overwrite what they did.
-		const afterFinish = composerSnapshot(curComposer.getValue());
-		const userMovedOn =
-			(insertedChunksRef.current > 0 && afterFinish.trim() === "") || afterFinish !== beforeFinish;
-
-		if (finalText !== "" && !userMovedOn) {
-			for (let i = 0; i < insertedChunksRef.current; i += 1) {
-				curComposer.undo();
+		const curRich = getRichComposer(curWhere);
+		let userMovedOn = false;
+		if (curRich !== undefined) {
+			userMovedOn = insertedChunksRef.current > 0 && !curRich.hasSpan(rec.sessionId);
+			if (finalText !== "" && !userMovedOn) {
+				curRich.spliceDictated(rec.sessionId, finalText, { flash: didPolish });
+				insertedChunksRef.current = 1;
 			}
-			curInsert(wrapDictated(finalText));
-			insertedChunksRef.current = 1;
-			if (didPolish) wobbleComposerField(wrapRef.current);
+			curRich.finishSpan(rec.sessionId);
+		} else if (curComposer !== null) {
+			const afterFinish = composerSnapshot(curComposer.getValue());
+			userMovedOn =
+				(insertedChunksRef.current > 0 && afterFinish.trim() === "") || afterFinish !== beforeFinish;
+			if (finalText !== "" && !userMovedOn) {
+				for (let i = 0; i < insertedChunksRef.current; i += 1) {
+					curComposer.undo();
+				}
+				curInsert(wrapDictated(finalText));
+				insertedChunksRef.current = 1;
+				if (didPolish) wobbleComposerField(wrapRef.current);
+			}
 		}
 
 		setState("idle");
@@ -712,10 +750,13 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		elapsedRef.current = 0;
 		const timer = window.setInterval(() => {
 			// If the user already hit Send while recording ("close enough"), stop cleanly without touching the composer.
-			if (
-				insertedChunksRef.current > 0 &&
-				composerSnapshot(latestRef.current.composerActions.getValue()).trim() === ""
-			) {
+			const curRich = getRichComposer(latestRef.current.where);
+			const curComposer = latestRef.current.composerActions;
+			const cleared =
+				curRich !== undefined
+					? curRich.isEmpty()
+					: curComposer !== null && composerSnapshot(curComposer.getValue()).trim() === "";
+			if (insertedChunksRef.current > 0 && cleared) {
 				cancelRecording();
 				return;
 			}

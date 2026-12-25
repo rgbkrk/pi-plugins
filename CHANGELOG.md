@@ -1,3 +1,10 @@
+## [0.3.0]
+
+### Added
+
+- **`rgbkrk.composer`** (`plugins/composer/`): Wordgard (`0.8.0`) rich text composer replacing Pi Roam's `Composer` token with Markdown blocks (bold, italic, inline code, code blocks, lists, blockquotes), inline mention/annotation/file chips, editable dictated spans (`[data-wg-dictated]`) that serialize to `<transcript>…</transcript>` on Send, and atomic `ChangeSet` range splices with exact-span polish shimmer (`[data-wg-polished]`).
+- Connected `rgbkrk.voice` and `rgbkrk.page-annotate` to the Wordgard composer bridge (`plugins/composer/bridge.ts`) with clean fallback to the built-in Elanor composer when `rgbkrk.composer` is toggled off.
+
 ## [0.2.10]
 
 ### Changed

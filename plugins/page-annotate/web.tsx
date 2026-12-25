@@ -43,6 +43,7 @@ import {
 	PageAnnotationsMention,
 	type PageAnnotationsSubject,
 } from "./contract.ts";
+import { getRichComposer } from "../composer/bridge.ts";
 import { messages } from "./messages.ts";
 import styles from "./overlay.module.css";
 import { pageAnnotatePlugin } from "./plugin.ts";
@@ -151,10 +152,19 @@ function PageAnnotationsLook({ subject, ended }: LookProps<PageAnnotationsSubjec
 	);
 }
 
+/** Safe wrapper around Elanor's `Composer.useActions()` so Page Annotate works in both Elanor and Wordgard composers. */
+function useOptionalElanorActions() {
+	try {
+		return Composer.useActions();
+	} catch {
+		return null;
+	}
+}
+
 /** Composer control button (+ ⌘K command handler) that launches the live page annotation overlay. */
 export function AnnotatePageButton({ where, insert }: ComposerButtonProps) {
 	const { t } = useMessages(messages);
-	const actions = Composer.useActions();
+	const elanorActions = useOptionalElanorActions();
 	const [open, setOpen] = useState(false);
 	const enabled = where.session !== undefined;
 
@@ -191,7 +201,9 @@ export function AnnotatePageButton({ where, insert }: ComposerButtonProps) {
 							onClose={() => setOpen(false)}
 							onComplete={(file, items) => {
 								if (file !== null) {
-									actions.attach([file]);
+									const rich = getRichComposer(where);
+									if (rich !== undefined) rich.attachFiles([file]);
+									else elanorActions?.attach([file]);
 								}
 								if (items.length > 0) {
 									const chip: MentionChip = {
