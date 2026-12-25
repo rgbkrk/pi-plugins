@@ -53,9 +53,9 @@ export const DictatedMark = Mark.define("Dictated", {
 });
 
 /** Inline atomic leaf rendering a Pi Roam mention chip (`@file`, `add-to-chat` annotation, `page-annotate`, etc.). */
-export const MentionLeaf = Leaf.define<MentionLeafValue>("MentionChip", {
+export const MentionLeaf = Leaf.Type.define<MentionLeafValue>("MentionChip", {
 	inline: true,
-	toText: (node) => `@${node.value.label}`,
+	toText: (node) => `@${node.param.label}`,
 	shape: {
 		element: "span",
 		attributes: (value) => ({
@@ -181,7 +181,7 @@ export function isDocEmpty(doc: Plot.Doc): boolean {
 			hasContent = true;
 			return false;
 		}
-		if (node.isText && node.text.trim() !== "") {
+		if (node.isText && (node as Leaf<string>).param.trim() !== "") {
 			hasContent = true;
 			return false;
 		}
@@ -217,11 +217,11 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			}
 		};
 
-		for (const child of parent.children) {
+		for (const child of parent.content) {
 			if (child.type === MentionLeaf) {
 				closeDictated();
 				flushText();
-				const v = (child as Leaf<MentionLeafValue>).value;
+				const v = (child as Leaf<MentionLeafValue>).param;
 				const mention: MentionPart = {
 					kind: "mention",
 					type: v.type,
@@ -237,7 +237,7 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			}
 			if (child.isText) {
 				const marks = child.marks;
-				const isDict = DictatedMark.inSet(marks);
+				const isDict = DictatedMark.isInSet(marks);
 				if (isDict && !inDictated) {
 					pushText("<transcript>");
 					inDictated = true;
@@ -245,10 +245,10 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 					closeDictated();
 				}
 
-				let chunk = child.text;
-				const hasCode = Code.inSet(marks);
-				const hasStrong = Strong.inSet(marks);
-				const hasEm = Emphasis.inSet(marks);
+				let chunk = (child as Leaf<string>).param;
+				const hasCode = Code.isInSet(marks);
+				const hasStrong = Strong.isInSet(marks);
+				const hasEm = Emphasis.isInSet(marks);
 				if (hasCode) chunk = `\`${chunk}\``;
 				if (hasStrong) chunk = `**${chunk}**`;
 				if (hasEm) chunk = `*${chunk}*`;
@@ -265,8 +265,8 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			return;
 		}
 		if (node.type === CodeBlock) {
-			const lang = typeof (node as Plot).value === "string" ? ((node as Plot).value as string) : "";
-			pushText(`\`\`\`${lang}\n${node.textContent}\n\`\`\``);
+			const lang = typeof (node as Plot).param === "string" ? ((node as Plot).param as string) : "";
+			pushText(`\`\`\`${lang}\n${(node as Plot).textContent()}\n\`\`\``);
 			return;
 		}
 		if (node.type === Blockquote) {
@@ -282,13 +282,13 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 		}
 		if (node.type === BulletList || node.type === OrderedList) {
 			const ordered = node.type === OrderedList;
-			const children = (node as Plot).children;
+			const children = (node as Plot).content;
 			for (let i = 0; i < children.length; i += 1) {
 				if (i > 0) pushText("\n");
 				const item = children[i] as Plot;
 				const prefix = ordered ? `${i + 1}. ` : "- ";
 				if (item.type === ListItem) {
-					const itemChildren = item.children;
+					const itemChildren = item.content;
 					for (let j = 0; j < itemChildren.length; j += 1) {
 						if (j > 0) pushText("\n  ");
 						serializeBlock(itemChildren[j]!, j === 0 ? prefix : undefined);
@@ -301,12 +301,12 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			return;
 		}
 		// Fallback for any other block plot
-		if ("children" in node) {
+		if ("content" in node) {
 			serializeInline(node as Plot);
 		}
 	};
 
-	const blocks = doc.children;
+	const blocks = doc.content;
 	for (let i = 0; i < blocks.length; i += 1) {
 		if (i > 0) pushText("\n\n");
 		serializeBlock(blocks[i]!);

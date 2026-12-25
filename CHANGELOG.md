@@ -1,3 +1,10 @@
+## [0.3.1]
+
+### Fixed
+
+- Wrapped `WordgardComposer` in Elanor's headless `<Composer.Root>` context provider so any third-party `ComposerParts` control calling `Composer.useActions()` or `Composer.useStatus()` works without throwing.
+- Fixed Wordgard `0.8.0` runtime APIs (`Leaf.Type.define` + `.of()`, `Leaf.text()`, `Mark.none`, `.isInSet()`, `plot.content`, `doc.slice().textContent()`) and added unit tests in `plugins/composer/test/schema.test.ts`.
+
 ## [0.3.0]
 
 ### Added

@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import { Leaf, Mark } from "wordgard/doc";
+import { GardState } from "wordgard/state";
+import { Strong } from "wordgard/types";
+import {
+	composerSchemaExtensions,
+	DictatedMark,
+	docToSendParts,
+	isDocEmpty,
+	MentionLeaf,
+	trackedSpansField,
+	trackSpanEffect,
+} from "../schema.ts";
+
+describe("Wordgard rich composer schema", () => {
+	it("creates state, serializes rich marks, dictated spans, and mention chips, and maps tracked spans", () => {
+		let state = GardState.create({ config: composerSchemaExtensions() });
+		assert.equal(isDocEmpty(state.doc), true);
+
+		const dictMarks = DictatedMark.addToSet(Mark.none);
+		const boldMarks = Strong.addToSet(Mark.none);
+
+		// Insert "Hello " + bold "world" + dictated "spoken text" + mention chip
+		const tr1 = state.update({
+			changes: {
+				from: 1,
+				to: 1,
+				insert: [
+					Leaf.text("Hello "),
+					Leaf.text("world", boldMarks),
+					Leaf.text(" "),
+					Leaf.text("spoken text", dictMarks),
+					Leaf.text(" "),
+					MentionLeaf.of({
+						id: "m1",
+						type: "pi.files.file" as never,
+						subject: { path: "README.md" },
+						label: "README.md",
+					}),
+				],
+			},
+			effects: [trackSpanEffect.of({ kind: "set", id: "s1", from: 13, to: 24 })],
+		});
+		state = tr1.state;
+		assert.equal(isDocEmpty(state.doc), false);
+
+		const parts = docToSendParts(state.doc);
+		assert.equal(parts.length, 2);
+		assert.equal(parts[0], "Hello **world** <transcript>spoken text</transcript> ");
+		assert.deepEqual(parts[1], {
+			kind: "mention",
+			type: "pi.files.file",
+			subject: { path: "README.md" },
+			label: "README.md",
+		});
+
+		// Typing before the dictation span maps [from, to] forward automatically!
+		const tr2 = state.update({
+			changes: { from: 1, to: 1, insert: [Leaf.text("Hey! ")] },
+		});
+		const mapped = tr2.state.field(trackedSpansField).get("s1");
+		assert.deepEqual(mapped, { from: 18, to: 29 });
+	});
+});

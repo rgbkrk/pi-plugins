@@ -2,7 +2,7 @@
 // editor supporting Markdown blocks, inline mention/annotation/file chips, editable dictated spans, and atomic
 // range splices with exact-span polish shimmer decorations.
 
-import { IconButton, Notice } from "@earendil-works/elanor-react";
+import { Composer as ElanorComposer, IconButton, Notice } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import type { SendPart, SendTo, WhenBusy } from "@earendil-works/pi-roam/v1/sessions";
@@ -38,7 +38,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { Elt, Leaf, Mark } from "wordgard/doc";
+import { Leaf, Mark, type Token } from "wordgard/doc";
 import { KeyBinding, placeholder as wgPlaceholder, Wordgard } from "wordgard/editor";
 import { history } from "wordgard/history";
 import { GardSelection, GardState } from "wordgard/state";
@@ -176,7 +176,7 @@ export function WordgardComposer(props: ComposerProps) {
 	const clearDoc = useCallback((wg: Wordgard) => {
 		const emptyDoc = wg.state.schema.doc([Paragraph.create([])]);
 		wg.dispatch({
-			changes: { from: 0, to: wg.state.doc.length, insert: emptyDoc.children },
+			changes: { from: 0, to: wg.state.doc.length, insert: emptyDoc.content },
 			selection: GardSelection.Text.create({ anchor: 1 }),
 			effects: [setFlashRange.of(null), trackSpanEffect.of({ kind: "clearAll" })],
 		});
@@ -206,7 +206,7 @@ export function WordgardComposer(props: ComposerProps) {
 					const curWg = editorRef.current;
 					if (curWg !== null && isDocEmpty(curWg.state.doc)) {
 						curWg.dispatch({
-							changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.children },
+							changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.content },
 						});
 						setEmpty(false);
 					}
@@ -232,19 +232,19 @@ export function WordgardComposer(props: ComposerProps) {
 		const from = sel.from;
 		const to = sel.to;
 
-		const nodes: Elt[] = [];
+		const nodes: Token[] = [];
 		const segments = typeof value === "string" ? [value] : value;
 
 		// Add a leading space if inserting directly after non-whitespace text.
-		const beforeText = from > 1 ? wg.state.doc.textBetween(Math.max(0, from - 1), from) : "";
+		const beforeText = from > 1 ? wg.state.doc.slice(Math.max(0, from - 1), from).textContent() : "";
 		if (beforeText !== "" && !/\s/.test(beforeText)) {
-			nodes.push(Elt.text(" "));
+			nodes.push(Leaf.text(" "));
 		}
 
 		for (let i = 0; i < segments.length; i += 1) {
 			const seg = segments[i]!;
 			if (typeof seg === "string") {
-				if (seg !== "") nodes.push(Elt.text(seg));
+				if (seg !== "") nodes.push(Leaf.text(seg));
 			} else if (seg.kind === "mention") {
 				const leafVal: MentionLeafValue = {
 					id: seg.id,
@@ -252,8 +252,8 @@ export function WordgardComposer(props: ComposerProps) {
 					subject: seg.subject,
 					label: seg.label,
 				};
-				nodes.push(Leaf.create(MentionLeaf, leafVal));
-				nodes.push(Elt.text(" "));
+				nodes.push(MentionLeaf.of(leafVal));
+				nodes.push(Leaf.text(" "));
 			}
 		}
 		if (nodes.length === 0) return;
@@ -389,17 +389,17 @@ export function WordgardComposer(props: ComposerProps) {
 				const wg = editorRef.current;
 				const clean = text.trim();
 				if (wg === null || clean === "") return false;
-				const marks = DictatedMark.addToSet(Mark.Set.empty);
+				const marks = DictatedMark.addToSet(Mark.none);
 				const existing = wg.state.field(trackedSpansField).get(spanId);
 				if (existing === undefined) {
 					const pos = wg.state.selection.to;
-					const beforeText = pos > 1 ? wg.state.doc.textBetween(Math.max(0, pos - 1), pos) : "";
+					const beforeText = pos > 1 ? wg.state.doc.slice(Math.max(0, pos - 1), pos).textContent() : "";
 					const prefix = beforeText !== "" && !/\s/.test(beforeText) ? " " : "";
 					const inserted = `${prefix}${clean}`;
 					const spanStart = pos + prefix.length;
 					const spanEnd = pos + inserted.length;
 					wg.dispatch({
-						changes: { from: pos, to: pos, insert: [Elt.text(inserted, marks)] },
+						changes: { from: pos, to: pos, insert: [Leaf.text(inserted, marks)] },
 						selection: GardSelection.Text.create({ anchor: spanEnd }),
 						effects: [trackSpanEffect.of({ kind: "set", id: spanId, from: spanStart, to: spanEnd })],
 					});
@@ -410,7 +410,7 @@ export function WordgardComposer(props: ComposerProps) {
 				const newEnd = insertAt + inserted.length;
 				const cursorAtEnd = wg.state.selection.from === insertAt && wg.state.selection.to === insertAt;
 				wg.dispatch({
-					changes: { from: insertAt, to: insertAt, insert: [Elt.text(inserted, marks)] },
+					changes: { from: insertAt, to: insertAt, insert: [Leaf.text(inserted, marks)] },
 					...(cursorAtEnd ? { selection: GardSelection.Text.create({ anchor: newEnd }) } : {}),
 					effects: [trackSpanEffect.of({ kind: "set", id: spanId, from: existing.from, to: newEnd })],
 				});
@@ -420,17 +420,17 @@ export function WordgardComposer(props: ComposerProps) {
 				const wg = editorRef.current;
 				const clean = text.trim();
 				if (wg === null || clean === "") return false;
-				const marks = DictatedMark.addToSet(Mark.Set.empty);
+				const marks = DictatedMark.addToSet(Mark.none);
 				const existing = wg.state.field(trackedSpansField).get(spanId);
 				if (existing === undefined) {
 					const pos = wg.state.selection.to;
-					const beforeText = pos > 1 ? wg.state.doc.textBetween(Math.max(0, pos - 1), pos) : "";
+					const beforeText = pos > 1 ? wg.state.doc.slice(Math.max(0, pos - 1), pos).textContent() : "";
 					const prefix = beforeText !== "" && !/\s/.test(beforeText) ? " " : "";
 					const inserted = `${prefix}${clean}`;
 					const spanStart = pos + prefix.length;
 					const spanEnd = pos + inserted.length;
 					wg.dispatch({
-						changes: { from: pos, to: pos, insert: [Elt.text(inserted, marks)] },
+						changes: { from: pos, to: pos, insert: [Leaf.text(inserted, marks)] },
 						selection: GardSelection.Text.create({ anchor: spanEnd }),
 						effects: [trackSpanEffect.of({ kind: "set", id: spanId, from: spanStart, to: spanEnd })],
 					});
@@ -442,7 +442,7 @@ export function WordgardComposer(props: ComposerProps) {
 				const newEnd = from + clean.length;
 				// Atomic range splice: replaces ONLY [from, to] without hijacking the user's cursor if they're typing elsewhere.
 				wg.dispatch({
-					changes: { from, to, insert: [Elt.text(clean, marks)] },
+					changes: { from, to, insert: [Leaf.text(clean, marks)] },
 					effects: [trackSpanEffect.of({ kind: "set", id: spanId, from, to: newEnd })],
 				});
 				if (options?.flash) triggerFlash(from, newEnd);
@@ -485,9 +485,9 @@ export function WordgardComposer(props: ComposerProps) {
 			fill: (text) => {
 				const wg = editorRef.current;
 				if (wg === null) return;
-				const doc = wg.state.schema.doc([Paragraph.create(text === "" ? [] : [Elt.text(text)])]);
+				const doc = wg.state.schema.doc([Paragraph.create(text === "" ? [] : [Leaf.text(text)])]);
 				wg.dispatch({
-					changes: { from: 0, to: wg.state.doc.length, insert: doc.children },
+					changes: { from: 0, to: wg.state.doc.length, insert: doc.content },
 					selection: GardSelection.Text.create({ anchor: 1 + text.length }),
 				});
 				wg.focus();
@@ -542,104 +542,106 @@ export function WordgardComposer(props: ComposerProps) {
 	const stoppable = props.stop !== undefined;
 
 	return (
-		<div className={styles.panel} data-composer="" data-rich-composer="">
-			{slots.includes("attach") ? <AttachBridge onAttachReady={setAttachFn} where={props.where} /> : null}
+		<ElanorComposer.Root onAttach={(files) => attachFiles(files)} toText={() => ""}>
+			<div className={styles.panel} data-composer="" data-rich-composer="">
+				{slots.includes("attach") ? <AttachBridge onAttachReady={setAttachFn} where={props.where} /> : null}
 
-			{props.header !== undefined || props.notice !== undefined || error !== null ? (
-				<div className={styles.notices} onMouseDown={keepFocus}>
-					{props.header}
-					{props.notice !== undefined ? (
-						<Notice.Root data-notice="negative" onClose={props.notice.onClose} semantic="negative">
-							<Notice.Icon />
-							<Notice.Title>{props.notice.text}</Notice.Title>
-							<Notice.Close aria-label={t("close")} />
-						</Notice.Root>
-					) : null}
-					{error !== null ? (
-						<Notice.Root data-notice="negative" onClose={() => setError(null)} semantic="negative">
-							<Notice.Icon />
-							<Notice.Title>{error}</Notice.Title>
-							<Notice.Close aria-label={t("close")} />
-						</Notice.Root>
-					) : null}
-				</div>
-			) : null}
-
-			<div className={styles.field} data-composer-field="">
-				<div className={styles.editorHost} ref={mountRef} />
-				<div className={styles.controls} onMouseDown={keepFocus}>
-					<div className={styles.controlsStart}>
-						{attachFn !== undefined ? (
-							<>
-								<input
-									className={styles.hiddenInput}
-									multiple
-									onChange={onFilePick}
-									ref={fileInputRef}
-									type="file"
-								/>
-								<IconButton
-									aria-label={t("attach")}
-									data-composer-attach=""
-									hierarchy="tertiary"
-									onClick={() => fileInputRef.current?.click()}
-								>
-									<AddIcon />
-								</IconButton>
-							</>
+				{props.header !== undefined || props.notice !== undefined || error !== null ? (
+					<div className={styles.notices} onMouseDown={keepFocus}>
+						{props.header}
+						{props.notice !== undefined ? (
+							<Notice.Root data-notice="negative" onClose={props.notice.onClose} semantic="negative">
+								<Notice.Icon />
+								<Notice.Title>{props.notice.text}</Notice.Title>
+								<Notice.Close aria-label={t("close")} />
+							</Notice.Root>
 						) : null}
-						{uploading > 0 ? <span className={styles.uploading}>{t("uploading")}</span> : null}
+						{error !== null ? (
+							<Notice.Root data-notice="negative" onClose={() => setError(null)} semantic="negative">
+								<Notice.Icon />
+								<Notice.Title>{error}</Notice.Title>
+								<Notice.Close aria-label={t("close")} />
+							</Notice.Root>
+						) : null}
 					</div>
-					<div className={styles.controlsEnd}>
-						{controlParts.map(({ part, component: Part }) => (
+				) : null}
+
+				<div className={styles.field} data-composer-field="">
+					<div className={styles.editorHost} ref={mountRef} />
+					<div className={styles.controls} onMouseDown={keepFocus}>
+						<div className={styles.controlsStart}>
+							{attachFn !== undefined ? (
+								<>
+									<input
+										className={styles.hiddenInput}
+										multiple
+										onChange={onFilePick}
+										ref={fileInputRef}
+										type="file"
+									/>
+									<IconButton
+										aria-label={t("attach")}
+										data-composer-attach=""
+										hierarchy="tertiary"
+										onClick={() => fileInputRef.current?.click()}
+									>
+										<AddIcon />
+									</IconButton>
+								</>
+							) : null}
+							{uploading > 0 ? <span className={styles.uploading}>{t("uploading")}</span> : null}
+						</div>
+						<div className={styles.controlsEnd}>
+							{controlParts.map(({ part, component: Part }) => (
+								<span className={styles.entry} key={part}>
+									<Part {...buttonProps} />
+								</span>
+							))}
+							{stoppable && empty ? (
+								<IconButton
+									aria-label={t("stop")}
+									data-composer-stop=""
+									hierarchy="tertiary"
+									onClick={stop}
+								>
+									<StopCircleIcon />
+								</IconButton>
+							) : (
+								<IconButton
+									aria-label={t("send")}
+									data-composer-send=""
+									disabled={empty}
+									hierarchy="primary"
+									onClick={() => submit("steer")}
+								>
+									<ArrowUpwardIcon />
+								</IconButton>
+							)}
+						</div>
+					</div>
+				</div>
+
+				{props.footer !== undefined || footerParts.length > 0 ? (
+					<div className={styles.footer} data-composer-footer="">
+						{footerParts.map(({ part, component: Part }) => (
 							<span className={styles.entry} key={part}>
 								<Part {...buttonProps} />
 							</span>
 						))}
-						{stoppable && empty ? (
-							<IconButton
-								aria-label={t("stop")}
-								data-composer-stop=""
-								hierarchy="tertiary"
-								onClick={stop}
-							>
-								<StopCircleIcon />
-							</IconButton>
-						) : (
-							<IconButton
-								aria-label={t("send")}
-								data-composer-send=""
-								disabled={empty}
-								hierarchy="primary"
-								onClick={() => submit("steer")}
-							>
-								<ArrowUpwardIcon />
-							</IconButton>
-						)}
+						{props.footer}
 					</div>
-				</div>
+				) : null}
+
+				{belowParts.length > 0 ? (
+					<div className={styles.below} data-composer-below="">
+						{belowParts.map(({ part, component: Part }) => (
+							<span className={styles.entry} key={part}>
+								<Part {...buttonProps} />
+							</span>
+						))}
+					</div>
+				) : null}
 			</div>
-
-			{props.footer !== undefined || footerParts.length > 0 ? (
-				<div className={styles.footer} data-composer-footer="">
-					{footerParts.map(({ part, component: Part }) => (
-						<span className={styles.entry} key={part}>
-							<Part {...buttonProps} />
-						</span>
-					))}
-					{props.footer}
-				</div>
-			) : null}
-
-			{belowParts.length > 0 ? (
-				<div className={styles.below} data-composer-below="">
-					{belowParts.map(({ part, component: Part }) => (
-						<span className={styles.entry} key={part}>
-							<Part {...buttonProps} />
-						</span>
-					))}
-				</div>
-			) : null}
-		</div>
+		</ElanorComposer.Root>
 	);
 }
