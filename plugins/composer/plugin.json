@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rgbkrk.composer",
-	"version": "0.3.2",
+	"version": "0.3.3",
 	"title": "Rich Composer",
 	"description": "Wordgard-powered rich text composer for Pi Roam: inline formatting, code blocks, lists, mention chips, editable dictated spans, and atomic range splices with exact-span polish shimmer.",
 	"icon": "edit_square",

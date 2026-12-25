@@ -1,3 +1,9 @@
+## [0.3.3]
+
+### Fixed
+
+- Served Wordgard's base structural CSS (`wg-scroller`, `wg-content` with `white-space: pre-wrap`, `wg-cursor-layer`, `wg-cursor`, `.wg-placeholder`) directly from `composer.module.css` so spaces and cursor rendering work under Pi Roam's `style-src 'self'` CSP (which blocks `style-mod`'s inline `<style>` injection).
+
 ## [0.3.2]
 
 ### Fixed

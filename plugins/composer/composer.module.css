@@ -39,15 +39,97 @@
 	cursor: text;
 }
 
-.editorHost :global(.wordgard-editor) {
-	outline: none;
-	min-block-size: 26px;
+/*
+ * Wordgard base structural styles served via this CSS module (CSP-safe under Pi Roam's `style-src 'self'`,
+ * which blocks style-mod's inline <style> injection).
+ */
+.editorHost :global(wg-scroller) {
+	display: flex;
+	align-items: stretch;
+	height: 100%;
+	overflow: clip visible;
+	position: relative;
+	z-index: 0;
 }
 
-.editorHost :global(.wordgard-content) {
-	outline: none;
+.editorHost :global(wg-content) {
+	display: block;
+	flex: auto;
+	min-inline-size: 0;
+	margin: 0;
+	padding: 2px 4px;
 	white-space: pre-wrap;
+	overflow-wrap: anywhere;
 	word-break: break-word;
+	box-sizing: border-box;
+	outline: none;
+}
+
+.editorHost :global(.wg-focused > wg-scroller > wg-content) {
+	caret-color: transparent;
+}
+
+.editorHost :global(wg-cursor-layer) {
+	display: block;
+	position: absolute;
+	left: 0;
+	top: 0;
+	contain: size style;
+	pointer-events: none;
+	z-index: 100;
+}
+
+.editorHost :global(wg-cursor-layer > *) {
+	position: absolute;
+}
+
+.editorHost :global(wg-cursor) {
+	pointer-events: none;
+	display: none;
+}
+
+.editorHost :global(.wg-focused > wg-scroller > wg-cursor-layer wg-cursor) {
+	display: block;
+}
+
+.editorHost :global(.wg-focused > wg-scroller > wg-cursor-layer) {
+	animation: wgBlink 1.2s steps(1) infinite;
+}
+
+@keyframes wgBlink {
+	0% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0;
+	}
+	100% {
+		opacity: 1;
+	}
+}
+
+.editorHost :global(.wg-cursor-v) {
+	border-left: 1.8px solid currentColor;
+	margin-left: -0.9px;
+}
+
+.editorHost :global(.wg-cursor-v.wg-cursor-bold) {
+	border-left: 2.4px solid currentColor;
+	margin-left: -1.2px;
+}
+
+.editorHost :global(.wg-cursor-v.wg-cursor-italic) {
+	transform: rotate(10deg);
+}
+
+.editorHost :global(.wg-cursor-h) {
+	border-top: 1.8px solid currentColor;
+	margin-top: -0.9px;
+}
+
+.editorHost :global(.wg-placeholder) {
+	color: var(--semantic-color-text-secondary);
+	pointer-events: none;
 }
 
 .editorHost :global(p) {
