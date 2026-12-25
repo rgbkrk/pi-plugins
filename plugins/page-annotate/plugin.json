@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.page-annotate",
+	"version": "0.1.0",
+	"title": "Page Annotate",
+	"description": "Capture and annotate in-app screenshots of Pi Roam: draw boxes, arrows, pins, or freehand marks right over the live UI, type quick comments, and attach the annotated screenshot and structured notes to the session composer.",
+	"icon": "draw",
+	"requires": ["pi.mentions", "pi.transcript"]
+}

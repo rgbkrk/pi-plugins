@@ -1,0 +1,18 @@
+# Pi Plugins (`rgbkrk/pi-plugins`)
+
+A collection of quality-of-life plugins for [Pi Roam](https://pi.dev).
+
+## Included plugins
+
+- **`rgbkrk.add-to-chat`** (`plugins/add-to-chat/`) — Select any text in an assistant message to show a floating **Add to chat** button and inline composer; submitting adds the quote and your reply as a structured annotation chip in the session composer.
+- **`rgbkrk.page-annotate`** (`plugins/page-annotate/`) — Click the **Annotate page** icon in the composer controls (or `⌘K` → **Annotate page**) to overlay a live annotation canvas over Pi Roam. Rapid-fire place boxes, arrows, pins, or freehand marks, type comments directly, and attach an annotated retina PNG screenshot + structured notes to the session composer.
+
+## Install
+
+On any Pi Roam instance, open **Plugins → Add plugin** (or run `pi-roam plugin install`) and use:
+
+```text
+git:github.com/rgbkrk/pi-plugins
+```
+
+Each plugin appears individually on the Plugins page with its own on/off toggle.

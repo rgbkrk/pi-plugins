@@ -1,0 +1,161 @@
+/* Floating selection trigger, inline composer popover, and annotation quick look using Elanor's semantic tokens. */
+
+.anchor {
+	display: none;
+}
+
+.trigger {
+	position: fixed;
+	z-index: 60;
+	transform: translateX(-50%);
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 4px);
+	padding-block: var(--semantic-dimension-space-padding-xx-small, 4px);
+	padding-inline: var(--semantic-dimension-space-padding-small, 10px);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-full, 9999px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+@media (hover: hover) {
+	.trigger:hover {
+		background:
+			linear-gradient(
+				var(--semantic-color-background-fill-ghost-neutral-hover),
+				var(--semantic-color-background-fill-ghost-neutral-hover)
+			),
+			var(--semantic-color-background-surface);
+	}
+}
+
+.trigger:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring, 2px) solid var(--semantic-color-border-information);
+	outline-offset: 2px;
+}
+
+.trigger svg {
+	inline-size: 14px;
+	block-size: 14px;
+	flex: none;
+}
+
+.popover {
+	position: fixed;
+	z-index: 60;
+	inline-size: min(360px, calc(100vw - 24px));
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small, 8px);
+	padding: var(--semantic-dimension-space-padding-small, 12px);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.quote {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small, 8px);
+	border-inline-start: var(--semantic-dimension-border-width-medium, 2px) solid
+		var(--semantic-color-border-information, var(--semantic-color-border-primary));
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.actions {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small, 8px);
+}
+
+.hint {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.buttons {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+	flex: none;
+}
+
+.lookBackdrop {
+	position: fixed;
+	inset: 0;
+	z-index: 60;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: var(--semantic-dimension-space-padding-medium, 16px);
+	background: var(--semantic-color-background-backdrop, rgb(0 0 0 / 0.25));
+}
+
+.lookCard {
+	inline-size: min(480px, 100%);
+	max-block-size: min(70dvh, 520px);
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small, 10px);
+	padding: var(--semantic-dimension-space-padding-medium, 16px);
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.lookHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--semantic-dimension-space-gap-small, 8px);
+}
+
+.lookTitle {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+}
+
+.lookQuote {
+	margin: 0;
+	padding-inline-start: var(--semantic-dimension-space-padding-small, 10px);
+	border-inline-start: var(--semantic-dimension-border-width-medium, 2px) solid
+		var(--semantic-color-border-information, var(--semantic-color-border-primary));
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.lookNote {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	white-space: pre-wrap;
+	word-break: break-word;
+}

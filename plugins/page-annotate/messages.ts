@@ -1,0 +1,46 @@
+// The texts people read for the Page Annotate plugin.
+
+import { pageAnnotatePlugin } from "./plugin.ts";
+
+export const messages = pageAnnotatePlugin.messages({
+	en: {
+		title: "Page annotations",
+		describe: "page annotations",
+		annotatePage: "Annotate page",
+		toolBox: "Box",
+		toolArrow: "Arrow",
+		toolPin: "Pin",
+		toolDraw: "Draw",
+		toolCrop: "Crop",
+		undo: "Undo",
+		clear: "Clear",
+		cancel: "Cancel",
+		close: "Close",
+		delete: "Delete",
+		save: "Done",
+		addToChat: "Add to chat",
+		capturing: "Capturing…",
+		notePlaceholder: "Add a comment… (Enter to save)",
+		hint: "Drag or click to annotate · Type & Enter to save · Esc to cancel",
+	},
+	de: {
+		title: "Seitenanmerkungen",
+		describe: "Seitenanmerkungen",
+		annotatePage: "Seite annotieren",
+		toolBox: "Rahmen",
+		toolArrow: "Pfeil",
+		toolPin: "Pin",
+		toolDraw: "Zeichnen",
+		toolCrop: "Zuschneiden",
+		undo: "Rückgängig",
+		clear: "Leeren",
+		cancel: "Abbrechen",
+		close: "Schließen",
+		delete: "Löschen",
+		save: "Fertig",
+		addToChat: "Zum Chat hinzufügen",
+		capturing: "Aufnahme…",
+		notePlaceholder: "Kommentar hinzufügen… (Enter zum Speichern)",
+		hint: "Ziehen oder klicken zum Markieren · Tippen & Enter zum Speichern · Esc zum Abbrechen",
+	},
+});
