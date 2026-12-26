@@ -1,3 +1,9 @@
+## [0.3.7]
+
+### Added
+
+- Floating hover preview card above inline composer chips: hovering any attached image chip shows a thumbnail preview of the image, hovering an `add-to-chat` chip shows the quoted passage and note, and hovering a `page-annotate` chip lists the numbered UI notes.
+
 ## [0.3.6]
 
 ### Fixed

@@ -275,3 +275,71 @@
 .hiddenInput {
 	display: none;
 }
+
+/* Floating hover preview card for image, add-to-chat, and page-annotate chips in the composer. */
+.hoverPreview {
+	position: fixed;
+	z-index: 90;
+	transform: translate(-50%, -100%);
+	max-inline-size: min(320px, calc(100vw - 24px));
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 8px 10px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+	pointer-events: none;
+}
+
+.hoverImage {
+	display: block;
+	max-inline-size: 296px;
+	max-block-size: 200px;
+	border-radius: 6px;
+	object-fit: contain;
+	background: var(--semantic-color-background-canvas);
+}
+
+.hoverCaption {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.hoverQuote {
+	margin: 0;
+	padding-inline-start: 8px;
+	border-inline-start: 2px solid var(--semantic-color-border-information, #2563eb);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	white-space: pre-wrap;
+	word-break: break-word;
+	display: -webkit-box;
+	-webkit-line-clamp: 4;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+}
+
+.hoverNote {
+	margin: 0;
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-primary);
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.hoverList {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+	font: var(--semantic-typography-ui-secondary);
+}

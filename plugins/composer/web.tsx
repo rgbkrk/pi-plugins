@@ -11,6 +11,7 @@ import {
 	ArrowUpwardIcon,
 	Components,
 	componentOf,
+	createPortal,
 	StopCircleIcon,
 	useAction,
 	useMessages,
@@ -163,11 +164,26 @@ export function WordgardComposer(props: ComposerProps) {
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const editorRef = useRef<Wordgard | null>(null);
 	const flashTimerRef = useRef<number | null>(null);
+	const previewUrlsRef = useRef(new Map<string, string>());
 
 	const [empty, setEmpty] = useState(true);
 	const [error, setError] = useState<string | null>(null);
 	const [uploading, setUploading] = useState(0);
 	const [attachFn, setAttachFn] = useState<Attach | undefined>(undefined);
+	const [hoveredChip, setHoveredChip] = useState<{
+		readonly chip: MentionLeafValue;
+		readonly imageUrl?: string | undefined;
+		readonly top: number;
+		readonly left: number;
+	} | null>(null);
+
+	useEffect(() => {
+		const urls = previewUrlsRef.current;
+		return () => {
+			for (const url of urls.values()) URL.revokeObjectURL(url);
+			urls.clear();
+		};
+	}, []);
 
 	const latestRef = useRef({ props, overlap, attachFn });
 	useLayoutEffect(() => {
@@ -273,15 +289,24 @@ export function WordgardComposer(props: ComposerProps) {
 			for (const file of files) {
 				setUploading((n) => n + 1);
 				const controller = new AbortController();
+				const isImage = file.type.startsWith("image/") || /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(file.name);
 				void attacher
 					.upload(file, () => {}, controller.signal)
 					.then(
 						(ans) => {
 							if (ans.kind === "landed") {
+								const id = crypto.randomUUID();
+								if (isImage) {
+									try {
+										previewUrlsRef.current.set(id, URL.createObjectURL(file));
+									} catch {
+										// Ignore object URL errors.
+									}
+								}
 								insertValue([
 									{
 										kind: "mention",
-										id: crypto.randomUUID(),
+										id,
 										type: ans.mention.type,
 										subject: ans.mention.subject as MentionLeafValue["subject"],
 										label: ans.mention.label,
@@ -535,6 +560,55 @@ export function WordgardComposer(props: ComposerProps) {
 		return out;
 	}, [partsRegistry, slots]);
 
+	const findChipById = useCallback((id: string): MentionLeafValue | undefined => {
+		const wg = editorRef.current;
+		if (wg === null) return undefined;
+		let found: MentionLeafValue | undefined;
+		wg.state.doc.iterate(0, wg.state.doc.length, (node) => {
+			if (found !== undefined) return false;
+			if (node.type === MentionLeaf) {
+				const v = (node as Leaf<MentionLeafValue>).param;
+				if (v.id === id) {
+					found = v;
+					return false;
+				}
+			}
+			return undefined;
+		});
+		return found;
+	}, []);
+
+	const onEditorMouseOver = useCallback(
+		(event: MouseEvent<HTMLDivElement>) => {
+			const chipEl = (event.target as Element | null)?.closest("[data-wg-mention-id]");
+			if (!(chipEl instanceof HTMLElement)) {
+				setHoveredChip(null);
+				return;
+			}
+			const id = chipEl.getAttribute("data-wg-mention-id");
+			if (!id) return;
+			const chip = findChipById(id);
+			if (chip === undefined) return;
+			const imageUrl = previewUrlsRef.current.get(id);
+			const isAnnotation =
+				chip.type === "rgbkrk.add-to-chat.annotation" || chip.type === "rgbkrk.page-annotate.notes";
+			if (imageUrl === undefined && !isAnnotation) {
+				setHoveredChip(null);
+				return;
+			}
+			const rect = chipEl.getBoundingClientRect();
+			const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
+			const left = Math.max(170, Math.min(vw - 170, rect.left + rect.width / 2));
+			const top = Math.max(16, rect.top - 8);
+			setHoveredChip({ chip, imageUrl, top, left });
+		},
+		[findChipById],
+	);
+
+	const onEditorMouseLeave = useCallback(() => {
+		setHoveredChip(null);
+	}, []);
+
 	const onFilePick = (event: ChangeEvent<HTMLInputElement>) => {
 		const files = Array.from(event.target.files ?? []);
 		event.target.value = "";
@@ -569,7 +643,13 @@ export function WordgardComposer(props: ComposerProps) {
 				) : null}
 
 				<div className={styles.field} data-composer-field="">
-					<div className={styles.editorHost} ref={mountRef} />
+					{/* biome-ignore lint/a11y/noStaticElementInteractions: delegated hover preview for inline mention chips. */}
+					<div
+						className={styles.editorHost}
+						onMouseLeave={onEditorMouseLeave}
+						onMouseOver={onEditorMouseOver}
+						ref={mountRef}
+					/>
 					<div className={styles.controls} onMouseDown={keepFocus}>
 						<div className={styles.controlsStart}>
 							{attachFn !== undefined ? (
@@ -643,6 +723,50 @@ export function WordgardComposer(props: ComposerProps) {
 						))}
 					</div>
 				) : null}
+
+				{hoveredChip !== null && typeof document !== "undefined"
+					? createPortal(
+							<div
+								className={styles.hoverPreview}
+								data-wg-chip-preview=""
+								style={{ top: hoveredChip.top, left: hoveredChip.left }}
+							>
+								{hoveredChip.imageUrl !== undefined ? (
+									<>
+										<img alt={hoveredChip.chip.label} className={styles.hoverImage} src={hoveredChip.imageUrl} />
+										<span className={styles.hoverCaption}>{hoveredChip.chip.label}</span>
+									</>
+								) : hoveredChip.chip.type === "rgbkrk.add-to-chat.annotation" ? (
+									(() => {
+										const sub = hoveredChip.chip.subject as { quote?: string; note?: string };
+										return (
+											<>
+												{sub.quote ? <blockquote className={styles.hoverQuote}>{sub.quote}</blockquote> : null}
+												{sub.note ? <p className={styles.hoverNote}>{sub.note}</p> : null}
+											</>
+										);
+									})()
+								) : hoveredChip.chip.type === "rgbkrk.page-annotate.notes" ? (
+									(() => {
+										const sub = hoveredChip.chip.subject as {
+											items?: Array<{ number?: number; note?: string }>;
+										};
+										const items = sub.items ?? [];
+										return (
+											<ul className={styles.hoverList}>
+												{items.slice(0, 6).map((item, idx) => (
+													<li key={item.number ?? idx}>
+														<strong>{item.number ?? idx + 1}.</strong> {item.note || "(no comment)"}
+													</li>
+												))}
+											</ul>
+										);
+									})()
+								) : null}
+							</div>,
+							document.body,
+						)
+					: null}
 			</div>
 		</ElanorComposer.Root>
 	);
