@@ -1,3 +1,10 @@
+## [0.3.18]
+
+### Changed
+
+- Updated `@earendil-works/pi-roam` in `devDependencies` from unpublished `1.10.0` to `^1.12.0` (latest on npm), keeping `peerDependencies` at `^1.10.0` so plugins install cleanly on both older and `1.12.0` Pi Roam machines.
+- Verified `tsc -p .` (0 errors) and all 11 unit/DOM/voice tests pass against `@earendil-works/pi-roam@1.12.0`.
+
 ## [0.3.17]
 
 ### Fixed
