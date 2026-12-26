@@ -1,3 +1,9 @@
+## [0.3.11]
+
+### Fixed
+
+- Fixed `HandedSendRunner` reading `main.main` (instead of `main.conversation`) from `useMainConversation(session)` and passing `feed.held` to `useAction`, so New Session (`StartComposer`) first messages actually submit to the newly created session.
+
 ## [0.3.10]
 
 ### Fixed

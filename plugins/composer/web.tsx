@@ -120,14 +120,14 @@ function HandedSendHold() {
 
 function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
 	const main = useMainConversation(item.session);
-	const conversation = main.kind === "ready" ? main.conversation : undefined;
+	const conversation = main.kind === "ready" ? main.main : undefined;
 	const feed = useHeld(
 		AgentConversation,
 		conversation === undefined ? undefined : { session: item.session, conversation },
 		NO_READ,
 	);
 	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
-	const { overlap } = useAction(sender);
+	const { overlap } = useAction(feed.kind === "ready" ? feed.held : undefined);
 	const sentRef = useRef(false);
 
 	useEffect(() => {
