@@ -1,3 +1,11 @@
+## [0.3.13]
+
+### Fixed
+
+- Cleared stored marks (`marks: Mark.none`) after inline Markdown input rules (`**bold**`, `*italic*`, `` `code` ``, `~~strike~~`) so typing immediately continues in plain text instead of staying trapped inside the mark.
+- Guarded inline code input rule with `(?<!`)` so triple backticks (```` ```ts ```` + Space) create a syntax-highlighted `CodeBlock` via `InputRule.textblockType` instead of misfiring as inline code.
+- Allowed `Enter` inside a `CodeBlock` to insert newlines (and `⌘Enter` to send from anywhere).
+
 ## [0.3.12]
 
 ### Added

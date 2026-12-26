@@ -49,7 +49,7 @@ import { Leaf, Mark, type Node as WGNode, type Plot, type Token } from "wordgard
 import { KeyBinding, placeholder as wgPlaceholder, Wordgard } from "wordgard/editor";
 import { history } from "wordgard/history";
 import { GardSelection, GardState } from "wordgard/state";
-import { Paragraph } from "wordgard/types";
+import { CodeBlock, Paragraph } from "wordgard/types";
 import { type RichComposerHandle, registerRichComposer } from "./bridge.ts";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
@@ -505,6 +505,18 @@ export function WordgardComposer(props: ComposerProps) {
 
 		const sendEnter = KeyBinding.of({
 			key: "Enter",
+			run: (wg) => {
+				// Inside a CodeBlock, let Enter insert a newline (or exit the block) instead of sending immediately.
+				const pos = wg.state.doc.resolve(wg.state.selection.head);
+				for (let d = pos.depth; d > 0; d -= 1) {
+					if (pos.plot(d).type === CodeBlock) return false;
+				}
+				submit("steer");
+				return true;
+			},
+		});
+		const modEnterSend = KeyBinding.of({
+			key: "Mod-Enter",
 			run: () => {
 				submit("steer");
 				return true;
@@ -548,6 +560,7 @@ export function WordgardComposer(props: ComposerProps) {
 				history(),
 				wgPlaceholder(props.placeholder ?? t("placeholder")),
 				sendEnter,
+				modEnterSend,
 				queueAltEnter,
 				stopEscape,
 				pasteFiles,

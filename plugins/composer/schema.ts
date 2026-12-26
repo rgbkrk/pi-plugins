@@ -290,7 +290,7 @@ export const trackedSpansField = GardState.Field.define<ReadonlyMap<string, { re
 	},
 });
 
-/** Builds an inline Markdown input rule (e.g. `**bold**`, `` `code` ``, `*italic*`, `~~strike~~`). */
+/** Builds an inline Markdown input rule (e.g. `**bold**`, `` `code` ``, `*italic*`, `~~strike~~`) and clears stored marks after closing so typing continues in plain text. */
 function markInputRule(expr: RegExp, mark: Mark<null>): InputRule {
 	return InputRule.define({
 		expr,
@@ -305,7 +305,10 @@ function markInputRule(expr: RegExp, mark: Mark<null>): InputRule {
 					to: full.to.pos,
 					insert: [Leaf.text(inner.text, marks)],
 				},
-				selection: GardSelection.Text.create({ anchor: full.from.pos + inner.text.length }),
+				selection: GardSelection.Text.create({
+					anchor: full.from.pos + inner.text.length,
+					marks: Mark.none,
+				}),
 			};
 		},
 	});
@@ -317,27 +320,15 @@ const markdownInputRules: readonly InputRule[] = [
 	markInputRule(/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, Strong),
 	// ~~strikethrough~~
 	markInputRule(/~~([^~\s](?:[^~]*[^~\s])?)~~$/, Strikethrough),
-	// `inline code`
-	markInputRule(/`([^`\n]+)`$/, Code),
+	// `inline code` (negative lookbehind so `` or ``` never triggers inline code)
+	markInputRule(/(?<!`)`([^`\n]+)`$/, Code),
 	// *italic* (negative lookbehind so ** doesn't fire italic first)
 	markInputRule(/(?<!\*)\*([^*\s](?:[^*]*[^*\s])?)\*$/, Emphasis),
 	// ```lang + space at start of a paragraph -> syntax-highlighted CodeBlock
-	InputRule.define({
-		expr: /^```([a-zA-Z0-9_+-]*)\s$/,
-		apply: (_state, match) => {
-			const full = match[0]!;
-			const lang = match[1]?.text.trim() ?? "";
-			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
-			const codeNode = CodeBlock.create([], blockMarks);
-			// Replace the enclosing paragraph with a CodeBlock.
-			const paraFrom = Math.max(0, full.from.pos - 1);
-			const paraTo = full.to.pos + 1;
-			return {
-				changes: { from: paraFrom, to: paraTo, insert: [codeNode] },
-				selection: GardSelection.Text.create({ anchor: paraFrom + 1 }),
-			};
-		},
-	}),
+	InputRule.textblockType(/^```([a-zA-Z0-9_+-]*) $/, (match) => {
+		const lang = match[1]?.text.trim() ?? "";
+		return lang ? CodeBlock.withMarks(CodeBlockLanguage.of(lang).addToSet(Mark.none)) : CodeBlock;
+	}, true),
 ];
 
 const HIGHLIGHT_LANGUAGES = [
