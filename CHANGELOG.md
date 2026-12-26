@@ -1,3 +1,10 @@
+## [0.3.15]
+
+### Fixed
+
+- Appended a trailing empty `Paragraph` when converting a fence at the end of the document into a `CodeBlock` so you can always click or arrow down below a code block to keep typing.
+- Handled gap-cursor (`depth === 0`) insertions in `insertValue` by wrapping inline text and mention/annotation chips in a `Paragraph` so `page-annotate`, `add-to-chat`, and pasted images never fail below a trailing block.
+
 ## [0.3.14]
 
 ### Fixed

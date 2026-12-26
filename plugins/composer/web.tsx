@@ -422,6 +422,18 @@ export function WordgardComposer(props: ComposerProps) {
 		}
 		if (nodes.length === 0) return;
 
+		// If the caret is on a gap cursor (depth === 0, e.g. right below a trailing CodeBlock), wrap inline nodes in a
+		// new Paragraph so mention/annotation chips and pasted text always land cleanly!
+		const resolved = wg.state.doc.resolve(from);
+		if (resolved.depth === 0) {
+			const para = Paragraph.create(nodes);
+			wg.dispatch({
+				changes: { from, to, insert: [para] },
+				selection: GardSelection.Text.create({ anchor: from + para.length - 1 }),
+			});
+			return;
+		}
+
 		wg.dispatch({
 			changes: { from, to, insert: nodes },
 			selection: GardSelection.Text.create({ anchor: from + nodes.reduce((n, el) => n + el.length, 0) }),
@@ -518,8 +530,13 @@ export function WordgardComposer(props: ComposerProps) {
 			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
 			const start = resolved.start(resolved.depth) - 1;
 			const end = resolved.end(resolved.depth) + 1;
+			// Always ensure a reachable Paragraph exists after the CodeBlock when it's at the end of the doc.
+			const atDocEnd = end >= wg.state.doc.length;
+			const inserted = atDocEnd
+				? [CodeBlock.withMarks(blockMarks).create([]), Paragraph.create([])]
+				: [CodeBlock.withMarks(blockMarks).create([])];
 			wg.dispatch({
-				changes: { from: start, to: end, insert: [CodeBlock.withMarks(blockMarks).create([])] },
+				changes: { from: start, to: end, insert: inserted },
 				selection: GardSelection.Text.create({ anchor: start + 1 }),
 			});
 			return true;
