@@ -234,6 +234,16 @@
 	-webkit-box-decoration-break: clone;
 }
 
+/* Inline ghost-text completion rendered at the caret (accepted with Tab). */
+.editorHost :global([data-wg-ghost]) {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.55;
+	pointer-events: none;
+	-webkit-user-select: none;
+	user-select: none;
+	white-space: pre-wrap;
+}
+
 /* Live animated shimmer glow over the exact text range while ⌘⇧R / ✨ tightening is in flight. */
 .editorHost :global([data-wg-refining]) {
 	display: inline;

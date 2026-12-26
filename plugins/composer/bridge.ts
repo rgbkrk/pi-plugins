@@ -4,6 +4,11 @@
 
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 
+export type RichComposerEvent =
+	| { readonly kind: "change"; readonly text: string; readonly caret: number; readonly empty: boolean }
+	| { readonly kind: "send"; readonly text: string }
+	| { readonly kind: "ghost-accept"; readonly text: string };
+
 export type RichComposerHandle = {
 	/** Appends streamed dictated text into tracked span `spanId` (creating it at caret if new) with `DictatedMark`. */
 	readonly appendDictated: (spanId: string, text: string) => boolean;
@@ -18,6 +23,12 @@ export type RichComposerHandle = {
 	readonly hasSpan: (spanId: string) => boolean;
 	/** Whether the composer document is currently empty. */
 	readonly isEmpty: () => boolean;
+	/** Current plain text and caret position of the composer. */
+	readonly getTextState: () => { readonly text: string; readonly caret: number; readonly empty: boolean };
+	/** Shows (or clears with `null`) faint inline ghost text at the current caret (accepted with `Tab`). */
+	readonly setGhostText: (text: string | null) => void;
+	/** Subscribes to composer edits, sends, and ghost-text accepts; returns an unsubscribe function. */
+	readonly subscribe: (listener: (event: RichComposerEvent) => void) => () => void;
 	/** Uploads `files` via Pi Roam's `attach` parts and inserts their mention chips at the caret. */
 	readonly attachFiles: (files: readonly File[]) => void;
 	/** Uploads a single file via Pi Roam's `attach` parts and returns its `{ machine, path }` without inserting a chip. */

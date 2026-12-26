@@ -63,6 +63,18 @@
 	box-shadow: var(--semantic-shadow-popup);
 }
 
+.contextBadge {
+	align-self: flex-start;
+	padding: 2px 7px;
+	border-radius: 9999px;
+	background: var(--semantic-color-background-fill-secondary-information, rgba(37, 99, 235, 0.12));
+	color: var(--semantic-color-text-on-secondary-fill-information, #1d4ed8);
+	font: var(--semantic-typography-ui-secondary);
+	font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+	font-size: 0.7rem;
+	font-weight: 600;
+}
+
 .quote {
 	margin: 0;
 	padding-inline-start: var(--semantic-dimension-space-padding-small, 8px);

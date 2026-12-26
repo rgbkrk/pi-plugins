@@ -5,7 +5,7 @@ import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { MentionPart, MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import { Elt, Leaf, Mark, type Node as WGNode, type Plot } from "wordgard/doc";
-import { Decoration, InputRule } from "wordgard/editor";
+import { Decoration, InputRule, Widget } from "wordgard/editor";
 import {
 	CSS,
 	Go,
@@ -289,6 +289,38 @@ export const pendingRefineDecoration = Decoration.Range.source.of((state) => {
 	]);
 });
 
+/** Effect to display faint inline ghost-text completion at `{ pos, text }` (or `null` to clear). */
+export const setGhostTextEffect = Transaction.Effect.define<{ readonly pos: number; readonly text: string } | null>();
+
+/** State field holding the active inline ghost-text suggestion; clears automatically on any document edit or caret move. */
+export const ghostTextField = GardState.Field.define<{ readonly pos: number; readonly text: string } | null>({
+	create: () => null,
+	update(value, tr) {
+		let next = tr.docChanged || tr.selection ? null : value;
+		for (const effect of tr.effects) {
+			if (effect.is(setGhostTextEffect)) next = effect.value;
+		}
+		return next;
+	},
+});
+
+const ghostWidget = Widget.define<string>({
+	render: (text) => {
+		const span = document.createElement("span");
+		span.setAttribute("data-wg-ghost", "");
+		span.textContent = text;
+		return span;
+	},
+});
+
+/** Point decoration source rendering faint inline ghost text right at the caret. */
+export const ghostTextDecoration = Decoration.Point.source.of((state) => {
+	const ghost = state.field(ghostTextField);
+	if (ghost === null || ghost.text === "") return Decoration.Point.none;
+	const pos = Math.max(0, Math.min(state.doc.length, ghost.pos));
+	return Decoration.Point.set([[Decoration.Point.widget(ghostWidget.of(ghost.text), { side: 1 }), pos]]);
+});
+
 /** Effect to register, update, or remove a tracked dictation span `{ id, from, to }` in the Wordgard state. */
 export const trackSpanEffect = Transaction.Effect.define<
 	| { readonly kind: "set"; readonly id: string; readonly from: number; readonly to: number }
@@ -428,6 +460,8 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		flashDecoration,
 		pendingRefineField,
 		pendingRefineDecoration,
+		ghostTextField,
+		ghostTextDecoration,
 		trackedSpansField,
 	];
 }

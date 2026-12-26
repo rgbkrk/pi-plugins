@@ -20,9 +20,11 @@ import styles from "./annotator.module.css";
 import {
 	ANNOTATION_TEXT_MAX,
 	AnnotationMention,
+	type AnnotationSource,
 	type AnnotationSubject,
 	formatAnnotationExpansion,
 	formatAnnotationLabel,
+	formatContextBadge,
 	singleLine,
 	truncate,
 } from "./contract.ts";
@@ -43,10 +45,19 @@ type AnchorRect = {
 	readonly width: number;
 };
 
+type SelectionContext = {
+	readonly source: AnnotationSource;
+	readonly language?: string | undefined;
+	readonly lineStart?: number | undefined;
+	readonly lineEnd?: number | undefined;
+	readonly tool?: string | undefined;
+	readonly filePath?: string | undefined;
+};
+
 type AnnotatorMode =
 	| { readonly kind: "idle" }
-	| { readonly kind: "trigger"; readonly quote: string; readonly rect: AnchorRect }
-	| { readonly kind: "compose"; readonly quote: string; readonly rect: AnchorRect };
+	| { readonly kind: "trigger"; readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext }
+	| { readonly kind: "compose"; readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext };
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -142,14 +153,63 @@ function elementOf(node: Node | null): Element | null {
 	return node.nodeType === Node.ELEMENT_NODE ? (node as Element) : node.parentElement;
 }
 
+/** Extracts code language, 1-indexed line range, and optional tool/file context from the DOM around `range`. */
+function extractSelectionContext(range: Range, startEl: Element): SelectionContext {
+	const toolEl = startEl.closest("[data-transcript-nested], [data-transcript-script], [data-transcript-step]");
+	const preEl = startEl.closest("pre");
+	const codeEl = startEl.closest("code") ?? preEl?.querySelector("code") ?? null;
+
+	// Detect code language from class (`language-ts`), data attribute, or code-block header.
+	let language: string | undefined;
+	const langAttr = preEl?.getAttribute("data-language") ?? codeEl?.getAttribute("data-language");
+	if (langAttr) {
+		language = langAttr.trim().slice(0, 48);
+	} else if (codeEl) {
+		const m = /\blanguage-([a-zA-Z0-9_+-]+)\b/.exec(codeEl.className);
+		if (m?.[1]) language = m[1].slice(0, 48);
+	}
+
+	// Compute 1-indexed lineStart/lineEnd inside `<pre>` when selecting lines in a code block or tool output.
+	let lineStart: number | undefined;
+	let lineEnd: number | undefined;
+	if (preEl !== null) {
+		try {
+			const beforeRange = preEl.ownerDocument.createRange();
+			beforeRange.selectNodeContents(preEl);
+			beforeRange.setEnd(range.startContainer, range.startOffset);
+			const prefixText = beforeRange.toString();
+			lineStart = prefixText.split("\n").length;
+			const selectedLines = range.toString().replace(/\n$/, "").split("\n").length;
+			lineEnd = lineStart + Math.max(0, selectedLines - 1);
+		} catch {
+			// Ignore range measurement errors across exotic DOM structures.
+		}
+	}
+
+	// Detect tool name and any displayed file path inside a tool card.
+	let tool: string | undefined;
+	let filePath: string | undefined;
+	if (toolEl !== null) {
+		const nested = toolEl.getAttribute("data-transcript-nested");
+		if (nested) tool = nested.slice(0, 120);
+		else if (toolEl.hasAttribute("data-transcript-script")) tool = "codemode";
+		const pathChip = toolEl.querySelector("[data-path-chip], [data-mention-type='pi.files.file']");
+		const chipText = pathChip?.textContent?.replace(/^@/, "").trim();
+		if (chipText) filePath = chipText.slice(0, 400);
+	}
+
+	const source: AnnotationSource = toolEl !== null ? "tool" : preEl !== null ? "code" : "answer";
+	return { source, language, lineStart, lineEnd, tool, filePath };
+}
+
 /**
  * Reads the current browser selection if and only if it is non-empty and lies inside an assistant answer
- * (`[data-transcript-answer]`) belonging to `container`.
+ * (`[data-transcript-answer]`), code block, or tool-call output card belonging to `container`.
  */
 export function readAnswerSelection(
 	doc: Document,
 	container: Element,
-): { readonly quote: string; readonly rect: AnchorRect } | undefined {
+): { readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext } | undefined {
 	const selection = doc.getSelection();
 	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return undefined;
 	const text = selection.toString().trim();
@@ -158,10 +218,12 @@ export function readAnswerSelection(
 	const startEl = elementOf(range.startContainer);
 	const endEl = elementOf(range.endContainer);
 	if (startEl === null || endEl === null) return undefined;
-	const startAnswer = startEl.closest("[data-transcript-answer]");
-	const endAnswer = endEl.closest("[data-transcript-answer]");
-	if (startAnswer === null || endAnswer === null) return undefined;
-	if (!container.contains(startAnswer) || !container.contains(endAnswer)) return undefined;
+	const selector = "[data-transcript-answer], [data-transcript-nested], [data-transcript-script], [data-transcript-step]";
+	const startHost = startEl.closest(selector);
+	const endHost = endEl.closest(selector);
+	if (startHost === null || endHost === null) return undefined;
+	if (!container.contains(startHost) || !container.contains(endHost)) return undefined;
+	const ctx = extractSelectionContext(range, startEl);
 	const rect = range.getBoundingClientRect();
 	if (rect.width === 0 && rect.height === 0) {
 		const first = range.getClientRects().item(0);
@@ -169,11 +231,13 @@ export function readAnswerSelection(
 		return {
 			quote: text.slice(0, ANNOTATION_TEXT_MAX),
 			rect: { top: first.top, bottom: first.bottom, left: first.left, width: first.width },
+			ctx,
 		};
 	}
 	return {
 		quote: text.slice(0, ANNOTATION_TEXT_MAX),
 		rect: { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width },
+		ctx,
 	};
 }
 
@@ -230,7 +294,7 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 			setMode((now) => (now.kind === "trigger" ? { kind: "idle" } : now));
 			return;
 		}
-		setMode({ kind: "trigger", quote: found.quote, rect: found.rect });
+		setMode({ kind: "trigger", quote: found.quote, rect: found.rect, ctx: found.ctx });
 	}, [enabled]);
 
 	useEffect(() => {
@@ -291,7 +355,7 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 		event.stopPropagation();
 		if (mode.kind !== "trigger") return;
 		setNote("");
-		setMode({ kind: "compose", quote: mode.quote, rect: mode.rect });
+		setMode({ kind: "compose", quote: mode.quote, rect: mode.rect, ctx: mode.ctx });
 	};
 
 	const close = useCallback(() => {
@@ -307,12 +371,22 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 			return;
 		}
 		const trimmedNote = note.trim().slice(0, ANNOTATION_TEXT_MAX);
+		const subject: AnnotationSubject = {
+			quote,
+			note: trimmedNote,
+			...(mode.ctx.source !== "answer" ? { source: mode.ctx.source } : {}),
+			...(mode.ctx.language ? { language: mode.ctx.language } : {}),
+			...(mode.ctx.lineStart !== undefined ? { lineStart: mode.ctx.lineStart } : {}),
+			...(mode.ctx.lineEnd !== undefined ? { lineEnd: mode.ctx.lineEnd } : {}),
+			...(mode.ctx.tool ? { tool: mode.ctx.tool } : {}),
+			...(mode.ctx.filePath ? { filePath: mode.ctx.filePath } : {}),
+		};
 		const chip: MentionChip = {
 			kind: "mention",
 			id: crypto.randomUUID(),
 			type: AnnotationMention.name,
-			subject: { quote, note: trimmedNote },
-			label: formatAnnotationLabel(quote, trimmedNote),
+			subject,
+			label: formatAnnotationLabel(quote, trimmedNote, mode.ctx),
 		};
 		insert([chip]);
 		anchorRef.current?.ownerDocument.getSelection()?.removeAllRanges();
@@ -367,6 +441,11 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 							role="dialog"
 							style={popoverPosition(mode.rect)}
 						>
+							{formatContextBadge(mode.ctx) ? (
+								<span className={styles.contextBadge} data-add-to-chat-context="">
+									{formatContextBadge(mode.ctx)}
+								</span>
+							) : null}
 							<blockquote className={styles.quote} data-add-to-chat-quote="">
 								{mode.quote}
 							</blockquote>

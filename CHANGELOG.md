@@ -1,3 +1,10 @@
+## [0.4.5]
+
+### Added
+
+- **Contextual `rgbkrk.add-to-chat`:** selecting lines inside a code block or tool-call output card now automatically captures language, 1-indexed line range (`L12-16`), tool name, and file path, displays a context badge in the inline composer, and expands as a fenced code block with metadata for the agent.
+- **Generic ghost-text & event bridge in `rgbkrk.composer`:** added `ghostTextField` + `Widget` inline ghost-text decoration (`Tab` to accept) and `subscribe` (`change`, `send`, `ghost-accept`) on `RichComposerHandle` so external plugins (like `rgbkrk.ghost-author`) can provide inline completions cleanly.
+
 ## [0.4.4]
 
 ### Improved

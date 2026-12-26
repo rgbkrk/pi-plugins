@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "rgbkrk.add-to-chat",
-	"version": "0.1.1",
+	"version": "0.4.5",
 	"title": "Add to chat",
 	"description": "Select text in an assistant message to open a floating Add to chat button and inline composer; submitting adds the quote and your reply as an annotation chip in the session composer.",
 	"icon": "chat_bubble",

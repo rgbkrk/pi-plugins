@@ -57,7 +57,7 @@ import { KeyBinding, placeholder as wgPlaceholder, Wordgard } from "wordgard/edi
 import { history } from "wordgard/history";
 import { GardSelection, GardState } from "wordgard/state";
 import { CodeBlock, CodeBlockLanguage, Paragraph } from "wordgard/types";
-import { type RichComposerHandle, registerRichComposer } from "./bridge.ts";
+import { type RichComposerEvent, type RichComposerHandle, registerRichComposer } from "./bridge.ts";
 import styles from "./composer.module.css";
 import { ComposerRefineModel, ComposerRefiner, REFINE_PRESETS } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -66,11 +66,13 @@ import {
 	DictatedMark,
 	diffChangedRanges,
 	docToSendParts,
+	ghostTextField,
 	hasLineBreakBetween,
 	isDocEmpty,
 	MentionLeaf,
 	type MentionLeafValue,
 	setFlashRanges,
+	setGhostTextEffect,
 	setPendingRefineRange,
 	type TextRange,
 	textBetween,
@@ -346,6 +348,17 @@ export function WordgardComposer(props: ComposerProps) {
 	const previewUrlsRef = useRef(new Map<string, string>());
 	const suggestionKeysRef = useRef<SuggestionKeyHandler | null>(null);
 	const dismissedTriggerAtRef = useRef<number | null>(null);
+	const eventListenersRef = useRef(new Set<(event: RichComposerEvent) => void>());
+
+	const emitEvent = useCallback((event: RichComposerEvent) => {
+		for (const listener of eventListenersRef.current) {
+			try {
+				listener(event);
+			} catch {
+				// Never let a listener break composer updates.
+			}
+		}
+	}, []);
 
 	const [empty, setEmpty] = useState(true);
 	const [hasSelection, setHasSelection] = useState(false);
@@ -398,6 +411,8 @@ export function WordgardComposer(props: ComposerProps) {
 			const { props: curProps, overlap: curOverlap } = latestRef.current;
 			const how: SendHow = { whenBusy, to: to ?? (curProps.chat?.on ? "people" : "agent") };
 			const prevDoc = wg.state.doc;
+			const sentPlainText = sendParts.map((p) => (typeof p === "string" ? p : `@${p.label}`)).join("").trim();
+			if (sentPlainText !== "") emitEvent({ kind: "send", text: sentPlainText });
 
 			clearDoc(wg);
 			curProps.notice?.onClose();
@@ -842,7 +857,21 @@ export function WordgardComposer(props: ComposerProps) {
 		});
 		const suggestionTab = KeyBinding.of({
 			key: "Tab",
-			run: () => suggestionKeysRef.current?.tab() ?? false,
+			run: (wg) => {
+				if (suggestionKeysRef.current?.tab()) return true;
+				const ghost = wg.state.field(ghostTextField);
+				if (ghost !== null && ghost.text !== "") {
+					const pos = Math.max(0, Math.min(wg.state.doc.length, ghost.pos));
+					wg.dispatch({
+						changes: { from: pos, to: pos, insert: [Leaf.text(ghost.text)] },
+						selection: GardSelection.Text.create({ anchor: pos + ghost.text.length }),
+						effects: [setGhostTextEffect.of(null)],
+					});
+					emitEvent({ kind: "ghost-accept", text: ghost.text });
+					return true;
+				}
+				return false;
+			},
 		});
 		// Pressing ArrowDown moves the open suggestion list if shown; otherwise exits the last line of a CodeBlock
 		// (or a trailing gap cursor) cleanly into a real editable Paragraph below it.
@@ -927,8 +956,15 @@ export function WordgardComposer(props: ComposerProps) {
 
 		const updateListener = Wordgard.updateListener.of((update) => {
 			if (update.docChanged) {
-				setEmpty(isDocEmpty(update.state.doc));
+				const docEmpty = isDocEmpty(update.state.doc);
+				setEmpty(docEmpty);
 				saveDraft(latestRef.current.props.draft, update.state.doc);
+				emitEvent({
+					kind: "change",
+					text: textBetween(update.state.doc, 0, update.state.doc.length),
+					caret: update.state.selection.head,
+					empty: docEmpty,
+				});
 			}
 			const sel = update.state.selection;
 			setHasSelection(!sel.empty);
@@ -1079,6 +1115,32 @@ export function WordgardComposer(props: ComposerProps) {
 			isEmpty: () => {
 				const wg = editorRef.current;
 				return wg === null ? true : isDocEmpty(wg.state.doc);
+			},
+			getTextState: () => {
+				const wg = editorRef.current;
+				if (wg === null) return { text: "", caret: 1, empty: true };
+				return {
+					text: textBetween(wg.state.doc, 0, wg.state.doc.length),
+					caret: wg.state.selection.head,
+					empty: isDocEmpty(wg.state.doc),
+				};
+			},
+			setGhostText: (text) => {
+				const wg = editorRef.current;
+				if (wg === null) return;
+				if (text === null || text === "") {
+					wg.dispatch({ effects: [setGhostTextEffect.of(null)] });
+					return;
+				}
+				const sel = wg.state.selection;
+				if (!sel.empty) return;
+				wg.dispatch({ effects: [setGhostTextEffect.of({ pos: sel.head, text })] });
+			},
+			subscribe: (listener) => {
+				eventListenersRef.current.add(listener);
+				return () => {
+					eventListenersRef.current.delete(listener);
+				};
 			},
 			attachFiles,
 			uploadFile,
