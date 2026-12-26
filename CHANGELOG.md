@@ -1,3 +1,10 @@
+## [0.3.14]
+
+### Fixed
+
+- Fixed Wordgard tag type comparisons (`LineBreak.type`, `Paragraph.type`, `CodeBlock.type`, `Blockquote.type`, `BulletList.type`, `OrderedList.type`, `ListItem.type`) and mark value reads (`mark.value` for `CodeBlockLanguage` and `Link`), restoring `Shift+Enter` newlines, fenced code blocks, lists, and blockquotes on Send (verified in `schema.test.ts`).
+- Enabled opening a syntax-highlighted `CodeBlock` with ```` ```ts ```` + `Enter` or `Shift+Enter` (as well as Space), and exiting cleanly into a fresh paragraph below when typing ```` ``` ```` + `Enter` inside a `CodeBlock`.
+
 ## [0.3.13]
 
 ### Fixed

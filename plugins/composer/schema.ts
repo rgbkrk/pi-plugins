@@ -446,7 +446,7 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 				parts.push(mention);
 				continue;
 			}
-			if (child.type === LineBreak) {
+			if (child.type === LineBreak.type) {
 				pushText("\n");
 				continue;
 			}
@@ -465,13 +465,13 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 				const hasStrong = Strong.isInSet(marks);
 				const hasEm = Emphasis.isInSet(marks);
 				const hasStrike = Strikethrough.isInSet(marks);
-				const linkMark = marks.find((m) => m.type === Link) as { param?: { href?: string } } | undefined;
+				const linkMark = marks.find((m) => m.type === Link) as { value?: { href?: string } } | undefined;
 				if (hasCode) chunk = `\`${chunk}\``;
 				if (hasStrong) chunk = `**${chunk}**`;
 				if (hasEm) chunk = `*${chunk}*`;
 				if (hasStrike) chunk = `~~${chunk}~~`;
-				if (linkMark && typeof linkMark.param?.href === "string" && linkMark.param.href !== "") {
-					chunk = `[${chunk}](${linkMark.param.href})`;
+				if (linkMark && typeof linkMark.value?.href === "string" && linkMark.value.href !== "") {
+					chunk = `[${chunk}](${linkMark.value.href})`;
 				}
 				pushText(chunk);
 			}
@@ -480,18 +480,18 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 	};
 
 	const serializeBlock = (node: WGNode, listPrefix?: string) => {
-		if (node.type === Paragraph) {
+		if (node.type === Paragraph.type) {
 			if (listPrefix) pushText(listPrefix);
 			serializeInline(node as Plot);
 			return;
 		}
-		if (node.type === CodeBlock) {
-			const langMark = node.marks.find((m) => m.type === CodeBlockLanguage) as { param?: string } | undefined;
-			const lang = typeof langMark?.param === "string" ? langMark.param : "";
+		if (node.type === CodeBlock.type) {
+			const langMark = node.marks.find((m) => m.type === CodeBlockLanguage) as { value?: string } | undefined;
+			const lang = typeof langMark?.value === "string" ? langMark.value : "";
 			pushText(`\`\`\`${lang}\n${(node as Plot).textContent()}\n\`\`\``);
 			return;
 		}
-		if (node.type === Blockquote) {
+		if (node.type === Blockquote.type) {
 			const innerParts = docToSendParts(node as unknown as Plot.Doc);
 			const text = innerParts
 				.map((p) => (typeof p === "string" ? p : `@${p.label}`))
@@ -502,14 +502,14 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			pushText(text);
 			return;
 		}
-		if (node.type === BulletList || node.type === OrderedList) {
-			const ordered = node.type === OrderedList;
+		if (node.type === BulletList.type || node.type === OrderedList.type) {
+			const ordered = node.type === OrderedList.type;
 			const children = (node as Plot).content;
 			for (let i = 0; i < children.length; i += 1) {
 				if (i > 0) pushText("\n");
 				const item = children[i] as Plot;
 				const prefix = ordered ? `${i + 1}. ` : "- ";
-				if (item.type === ListItem) {
+				if (item.type === ListItem.type) {
 					const itemChildren = item.content;
 					for (let j = 0; j < itemChildren.length; j += 1) {
 						if (j > 0) pushText("\n  ");

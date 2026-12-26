@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { Leaf, Mark } from "wordgard/doc";
 import { GardState } from "wordgard/state";
-import { Strong } from "wordgard/types";
+import { CodeBlock, CodeBlockLanguage, LineBreak, Paragraph, Strong } from "wordgard/types";
 import {
 	composerSchemaExtensions,
 	DictatedMark,
@@ -72,6 +72,14 @@ describe("Wordgard rich composer schema", () => {
 		const serialized = JSON.stringify(tr2.state.doc.toJSON());
 		const restored = tr2.state.schema.nodeFromJSON(JSON.parse(serialized));
 		assert.deepEqual(docToSendParts(restored as never), docToSendParts(tr2.state.doc));
+
+		// Verify LineBreak and CodeBlock serialize cleanly to Markdown newlines and fenced blocks
+		const langMarks = CodeBlockLanguage.of("ts").addToSet(Mark.none);
+		const richDoc = state.schema.doc([
+			Paragraph.create([Leaf.text("line1"), LineBreak, Leaf.text("line2")]),
+			CodeBlock.withMarks(langMarks).create([Leaf.text("const x = 1;")]),
+		]);
+		assert.deepEqual(docToSendParts(richDoc), ["line1\nline2\n\n```ts\nconst x = 1;\n```"]);
 	});
 
 	it("computes word-level diff ranges highlighting only changed/added words even on long transcripts", () => {

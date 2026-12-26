@@ -49,7 +49,7 @@ import { Leaf, Mark, type Node as WGNode, type Plot, type Token } from "wordgard
 import { KeyBinding, placeholder as wgPlaceholder, Wordgard } from "wordgard/editor";
 import { history } from "wordgard/history";
 import { GardSelection, GardState } from "wordgard/state";
-import { CodeBlock, Paragraph } from "wordgard/types";
+import { CodeBlock, CodeBlockLanguage, Paragraph } from "wordgard/types";
 import { type RichComposerHandle, registerRichComposer } from "./bridge.ts";
 import styles from "./composer.module.css";
 import { messages } from "./messages.ts";
@@ -503,17 +503,62 @@ export function WordgardComposer(props: ComposerProps) {
 		const mount = mountRef.current;
 		if (mount === null) return;
 
+		/** Helper: if caret sits at the end of a ` ```lang ` paragraph, convert it into a syntax-highlighted CodeBlock. */
+		const maybeConvertFence = (wg: Wordgard): boolean => {
+			const sel = wg.state.selection;
+			if (!sel.empty) return false;
+			const resolved = wg.state.doc.resolve(sel.head);
+			if (resolved.depth < 1) return false;
+			const parent = resolved.plot(resolved.depth);
+			if (parent.type !== Paragraph.type) return false;
+			const text = parent.textContent();
+			const m = /^```([a-zA-Z0-9_+-]*)$/.exec(text);
+			if (!m) return false;
+			const lang = m[1] ?? "";
+			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
+			const start = resolved.start(resolved.depth) - 1;
+			const end = resolved.end(resolved.depth) + 1;
+			wg.dispatch({
+				changes: { from: start, to: end, insert: [CodeBlock.withMarks(blockMarks).create([])] },
+				selection: GardSelection.Text.create({ anchor: start + 1 }),
+			});
+			return true;
+		};
+
 		const sendEnter = KeyBinding.of({
 			key: "Enter",
 			run: (wg) => {
-				// Inside a CodeBlock, let Enter insert a newline (or exit the block) instead of sending immediately.
+				if (maybeConvertFence(wg)) return true;
+				// Inside a CodeBlock, let Enter insert a newline (or exit on trailing ```) instead of sending.
 				const pos = wg.state.doc.resolve(wg.state.selection.head);
 				for (let d = pos.depth; d > 0; d -= 1) {
-					if (pos.plot(d).type === CodeBlock) return false;
+					if (pos.plot(d).type === CodeBlock.type) {
+						const block = pos.plot(d);
+						const text = block.textContent();
+						if (text.endsWith("\n```") || text === "```") {
+							// Strip trailing ``` and create a fresh Paragraph below the CodeBlock.
+							const trimLen = text === "```" ? 3 : 4;
+							const blockEnd = pos.end(d);
+							const afterBlock = blockEnd + 1;
+							wg.dispatch({
+								changes: [
+									{ from: blockEnd - trimLen, to: blockEnd, insert: [] },
+									{ from: afterBlock, to: afterBlock, insert: [Paragraph.create([])] },
+								],
+								selection: GardSelection.Text.create({ anchor: afterBlock - trimLen + 1 }),
+							});
+							return true;
+						}
+						return false;
+					}
 				}
 				submit("steer");
 				return true;
 			},
+		});
+		const shiftEnterFence = KeyBinding.of({
+			key: "Shift-Enter",
+			run: (wg) => maybeConvertFence(wg),
 		});
 		const modEnterSend = KeyBinding.of({
 			key: "Mod-Enter",
@@ -560,6 +605,7 @@ export function WordgardComposer(props: ComposerProps) {
 				history(),
 				wgPlaceholder(props.placeholder ?? t("placeholder")),
 				sendEnter,
+				shiftEnterFence,
 				modEnterSend,
 				queueAltEnter,
 				stopEscape,
