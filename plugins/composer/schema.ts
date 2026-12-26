@@ -5,13 +5,28 @@ import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { MentionPart, MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
 import { Elt, Leaf, Mark, type Node as WGNode, type Plot } from "wordgard/doc";
-import { Decoration } from "wordgard/editor";
+import { Decoration, InputRule } from "wordgard/editor";
+import {
+	CSS,
+	Go,
+	HTML,
+	highlightCode,
+	JavaScript,
+	JSON as JSONLang,
+	Python,
+	Rust,
+	SQL,
+	Shell,
+	TypeScript,
+	YAML,
+} from "wordgard/highlight-code";
 import {
 	blockDoc,
 	blockquote,
 	bulletList,
 	code,
 	codeBlock,
+	codeBlockLanguage,
 	emphasis,
 	lineBreak,
 	link,
@@ -20,12 +35,13 @@ import {
 	strikethrough,
 	strong,
 } from "wordgard/schema";
-import { GardState, Transaction } from "wordgard/state";
+import { GardSelection, GardState, Transaction } from "wordgard/state";
 import {
 	Blockquote,
 	BulletList,
 	Code,
 	CodeBlock,
+	CodeBlockLanguage,
 	Emphasis,
 	LineBreak,
 	Link,
@@ -274,6 +290,70 @@ export const trackedSpansField = GardState.Field.define<ReadonlyMap<string, { re
 	},
 });
 
+/** Builds an inline Markdown input rule (e.g. `**bold**`, `` `code` ``, `*italic*`, `~~strike~~`). */
+function markInputRule(expr: RegExp, mark: Mark<null>): InputRule {
+	return InputRule.define({
+		expr,
+		apply: (_state, match) => {
+			const inner = match[1];
+			if (!inner || inner.text.trim() === "") return null;
+			const full = match[0]!;
+			const marks = mark.addToSet(Mark.none);
+			return {
+				changes: {
+					from: full.from.pos,
+					to: full.to.pos,
+					insert: [Leaf.text(inner.text, marks)],
+				},
+				selection: GardSelection.Text.create({ anchor: full.from.pos + inner.text.length }),
+			};
+		},
+	});
+}
+
+/** Inline and fenced-code Markdown input rules for nteract-style typing feel. */
+const markdownInputRules: readonly InputRule[] = [
+	// **bold**
+	markInputRule(/\*\*([^*\s](?:[^*]*[^*\s])?)\*\*$/, Strong),
+	// ~~strikethrough~~
+	markInputRule(/~~([^~\s](?:[^~]*[^~\s])?)~~$/, Strikethrough),
+	// `inline code`
+	markInputRule(/`([^`\n]+)`$/, Code),
+	// *italic* (negative lookbehind so ** doesn't fire italic first)
+	markInputRule(/(?<!\*)\*([^*\s](?:[^*]*[^*\s])?)\*$/, Emphasis),
+	// ```lang + space at start of a paragraph -> syntax-highlighted CodeBlock
+	InputRule.define({
+		expr: /^```([a-zA-Z0-9_+-]*)\s$/,
+		apply: (_state, match) => {
+			const full = match[0]!;
+			const lang = match[1]?.text.trim() ?? "";
+			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
+			const codeNode = CodeBlock.create([], blockMarks);
+			// Replace the enclosing paragraph with a CodeBlock.
+			const paraFrom = Math.max(0, full.from.pos - 1);
+			const paraTo = full.to.pos + 1;
+			return {
+				changes: { from: paraFrom, to: paraTo, insert: [codeNode] },
+				selection: GardSelection.Text.create({ anchor: paraFrom + 1 }),
+			};
+		},
+	}),
+];
+
+const HIGHLIGHT_LANGUAGES = [
+	TypeScript,
+	JavaScript,
+	Python,
+	Rust,
+	Go,
+	Shell,
+	JSONLang,
+	HTML,
+	CSS,
+	SQL,
+	YAML,
+] as const;
+
 /** Full Wordgard schema + extension bundle for the Rich Composer. */
 export function composerSchemaExtensions(): GardState.Extension[] {
 	return [
@@ -286,9 +366,12 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		code(),
 		link(),
 		codeBlock(),
+		codeBlockLanguage(),
+		highlightCode({ languages: HIGHLIGHT_LANGUAGES }),
 		bulletList(),
 		orderedList(),
 		blockquote(),
+		...markdownInputRules.map((rule) => rule.extension),
 		GardState.schemaElement.of(DictatedMark),
 		GardState.schemaElement.of(MentionLeaf),
 		flashRangesField,
@@ -412,7 +495,8 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			return;
 		}
 		if (node.type === CodeBlock) {
-			const lang = typeof (node as Plot).param === "string" ? ((node as Plot).param as string) : "";
+			const langMark = node.marks.find((m) => m.type === CodeBlockLanguage) as { param?: string } | undefined;
+			const lang = typeof langMark?.param === "string" ? langMark.param : "";
 			pushText(`\`\`\`${lang}\n${(node as Plot).textContent()}\n\`\`\``);
 			return;
 		}

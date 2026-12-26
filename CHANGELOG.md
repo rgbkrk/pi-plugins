@@ -1,3 +1,11 @@
+## [0.3.12]
+
+### Added
+
+- Inline Markdown input rules in `rgbkrk.composer`: typing `**bold**`, `*italic*`, `` `code` ``, `~~strike~~`, and ```` ```lang ```` + Space formats inline immediately as you type.
+- Code-block syntax highlighting via `wordgard/highlight-code` + `codeBlockLanguage()` (TypeScript, JavaScript, Python, Rust, Go, Shell, JSON, HTML, CSS, SQL, YAML) with CSP-safe dark/light token colors in `composer.module.css`.
+- Capped `.editorHost` max height (`min(260px, 34dvh)`) with smooth contained scrolling (`overscroll-behavior: contain`).
+
 ## [0.3.11]
 
 ### Fixed

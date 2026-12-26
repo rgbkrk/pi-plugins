@@ -31,8 +31,9 @@
 
 .editorHost {
 	min-block-size: 54px;
-	max-block-size: 40dvh;
+	max-block-size: min(260px, 34dvh);
 	overflow-y: auto;
+	overscroll-behavior: contain;
 	font: var(--semantic-typography-ui-primary);
 	line-height: 1.5;
 	color: var(--semantic-color-text-primary);
@@ -162,6 +163,54 @@
 .editorHost :global(pre code) {
 	padding: 0;
 	background: transparent;
+}
+
+/* Syntax highlighting tokens from `wordgard/highlight-code` (CSP-safe CSS module rules). */
+.editorHost :global(.wg-t-keyword) {
+	color: #c084fc;
+}
+.editorHost :global(.wg-t-string),
+.editorHost :global(.wg-t-literal) {
+	color: #4ade80;
+}
+.editorHost :global(.wg-t-comment) {
+	color: var(--semantic-color-text-secondary);
+	font-style: italic;
+}
+.editorHost :global(.wg-t-number),
+.editorHost :global(.wg-t-bool),
+.editorHost :global(.wg-t-atom) {
+	color: #fb923c;
+}
+.editorHost :global(.wg-t-type),
+.editorHost :global(.wg-t-class) {
+	color: #38bdf8;
+}
+.editorHost :global(.wg-t-def),
+.editorHost :global(.wg-t-prop) {
+	color: #60a5fa;
+}
+@media (prefers-color-scheme: light) {
+	.editorHost :global(.wg-t-keyword) {
+		color: #7e22ce;
+	}
+	.editorHost :global(.wg-t-string),
+	.editorHost :global(.wg-t-literal) {
+		color: #15803d;
+	}
+	.editorHost :global(.wg-t-number),
+	.editorHost :global(.wg-t-bool),
+	.editorHost :global(.wg-t-atom) {
+		color: #c2410c;
+	}
+	.editorHost :global(.wg-t-type),
+	.editorHost :global(.wg-t-class) {
+		color: #0369a1;
+	}
+	.editorHost :global(.wg-t-def),
+	.editorHost :global(.wg-t-prop) {
+		color: #1d4ed8;
+	}
 }
 
 .editorHost :global(blockquote) {
