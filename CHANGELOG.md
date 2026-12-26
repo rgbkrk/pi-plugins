@@ -1,3 +1,9 @@
+## [0.4.4]
+
+### Improved
+
+- **Draggable & resizable Crop tool in `rgbkrk.page-annotate`:** stays on the Crop tool after drawing a region (instead of auto-switching to Box), lets you grab the middle of the crop to reposition it (clamped to the viewport), grab any of the 4 corner handles to resize it, or drag outside to draw a fresh crop region.
+
 ## [0.4.3]
 
 ### Fixed

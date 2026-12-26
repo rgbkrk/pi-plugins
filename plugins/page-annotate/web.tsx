@@ -269,6 +269,35 @@ function renumber(list: readonly DrawnAnnotation[]): DrawnAnnotation[] {
 	return list.map((item, idx) => ({ ...item, number: idx + 1 }));
 }
 
+type CropDrag =
+	| { readonly kind: "draw"; readonly start: Point; readonly end: Point }
+	| { readonly kind: "move"; readonly origin: Point; readonly initial: Rect; readonly current: Rect }
+	| { readonly kind: "resize"; readonly anchor: Point; readonly current: Rect };
+
+/** Clamps a moved crop rect so it stays inside the viewport. */
+function moveCropRect(initial: Rect, dx: number, dy: number): Rect {
+	const vw = typeof window === "undefined" ? 1024 : window.innerWidth;
+	const vh = typeof window === "undefined" ? 768 : window.innerHeight;
+	const x = Math.max(0, Math.min(vw - initial.width, initial.x + dx));
+	const y = Math.max(0, Math.min(vh - initial.height, initial.y + dy));
+	return { x, y, width: initial.width, height: initial.height };
+}
+
+/** Hit-tests whether `pt` lies on one of `rect`'s 4 corners, inside `rect`, or outside. */
+function hitTestCrop(rect: Rect, pt: Point): { readonly kind: "corner"; readonly anchor: Point } | { readonly kind: "inside" } | null {
+	const pad = 12;
+	const left = rect.x;
+	const right = rect.x + rect.width;
+	const top = rect.y;
+	const bottom = rect.y + rect.height;
+	if (Math.abs(pt.x - left) <= pad && Math.abs(pt.y - top) <= pad) return { kind: "corner", anchor: { x: right, y: bottom } };
+	if (Math.abs(pt.x - right) <= pad && Math.abs(pt.y - top) <= pad) return { kind: "corner", anchor: { x: left, y: bottom } };
+	if (Math.abs(pt.x - left) <= pad && Math.abs(pt.y - bottom) <= pad) return { kind: "corner", anchor: { x: right, y: top } };
+	if (Math.abs(pt.x - right) <= pad && Math.abs(pt.y - bottom) <= pad) return { kind: "corner", anchor: { x: left, y: top } };
+	if (pt.x >= left && pt.x <= right && pt.y >= top && pt.y <= bottom) return { kind: "inside" };
+	return null;
+}
+
 /** Full-viewport interactive annotation overlay. */
 function AnnotationOverlay({
 	onClose,
@@ -288,7 +317,7 @@ function AnnotationOverlay({
 	/** Existing committed annotation currently open for editing. */
 	const [editingId, setEditingId] = useState<string | null>(null);
 	const [crop, setCrop] = useState<Rect | null>(null);
-	const [cropDraft, setCropDraft] = useState<{ readonly start: Point; readonly end: Point } | null>(null);
+	const [cropDrag, setCropDrag] = useState<CropDrag | null>(null);
 	const [capturing, setCapturing] = useState(false);
 
 	const noteInputRef = useRef<HTMLTextAreaElement>(null);
@@ -371,7 +400,18 @@ function AnnotationOverlay({
 		event.currentTarget.setPointerCapture(event.pointerId);
 
 		if (tool === "crop") {
-			setCropDraft({ start: pt, end: pt });
+			if (crop !== null) {
+				const hit = hitTestCrop(crop, pt);
+				if (hit?.kind === "corner") {
+					setCropDrag({ kind: "resize", anchor: hit.anchor, current: crop });
+					return;
+				}
+				if (hit?.kind === "inside") {
+					setCropDrag({ kind: "move", origin: pt, initial: crop, current: crop });
+					return;
+				}
+			}
+			setCropDrag({ kind: "draw", start: pt, end: pt });
 			return;
 		}
 
@@ -407,8 +447,17 @@ function AnnotationOverlay({
 
 	const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
 		const pt: Point = { x: event.clientX, y: event.clientY };
-		if (cropDraft !== null) {
-			setCropDraft({ ...cropDraft, end: pt });
+		if (cropDrag !== null) {
+			if (cropDrag.kind === "draw") {
+				setCropDrag({ ...cropDrag, end: pt });
+			} else if (cropDrag.kind === "move") {
+				setCropDrag({
+					...cropDrag,
+					current: moveCropRect(cropDrag.initial, pt.x - cropDrag.origin.x, pt.y - cropDrag.origin.y),
+				});
+			} else {
+				setCropDrag({ ...cropDrag, current: rectFromPoints(cropDrag.anchor, pt) });
+			}
 			return;
 		}
 		if (draft === null) return;
@@ -420,11 +469,10 @@ function AnnotationOverlay({
 	};
 
 	const onPointerUp = () => {
-		if (cropDraft !== null) {
-			const rect = rectFromPoints(cropDraft.start, cropDraft.end);
+		if (cropDrag !== null) {
+			const rect = cropDrag.kind === "draw" ? rectFromPoints(cropDrag.start, cropDrag.end) : cropDrag.current;
 			setCrop(rect.width >= 20 && rect.height >= 20 ? rect : null);
-			setCropDraft(null);
-			setTool("box");
+			setCropDrag(null);
 			return;
 		}
 		if (draft === null) return;
@@ -503,7 +551,12 @@ function AnnotationOverlay({
 		...(pending !== null ? [pending] : []),
 		...(draft !== null ? [draft] : []),
 	];
-	const activeCrop = cropDraft !== null ? rectFromPoints(cropDraft.start, cropDraft.end) : crop;
+	const activeCrop =
+		cropDrag === null
+			? crop
+			: cropDrag.kind === "draw"
+				? rectFromPoints(cropDrag.start, cropDrag.end)
+				: cropDrag.current;
 	const totalReadyCount = annotations.length + (pending !== null && pending.note.trim() !== "" ? 1 : 0);
 
 	const onNoteKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -541,7 +594,7 @@ function AnnotationOverlay({
 					</marker>
 				</defs>
 
-				{/* Dimmed area outside optional crop box */}
+				{/* Dimmed area outside optional crop box + move/resize handles while Crop tool is active */}
 				{activeCrop !== null ? (
 					<g>
 						<path
@@ -550,16 +603,38 @@ function AnnotationOverlay({
 							fillRule="evenodd"
 						/>
 						<rect
-							fill="none"
+							fill="transparent"
 							height={activeCrop.height}
 							rx={6}
 							stroke="#ffffff"
 							strokeDasharray="6 4"
 							strokeWidth={2}
+							style={tool === "crop" ? { pointerEvents: "auto", cursor: "move" } : undefined}
 							width={activeCrop.width}
 							x={activeCrop.x}
 							y={activeCrop.y}
 						/>
+						{tool === "crop"
+							? (
+									[
+										[activeCrop.x, activeCrop.y, "nwse-resize"],
+										[activeCrop.x + activeCrop.width, activeCrop.y, "nesw-resize"],
+										[activeCrop.x, activeCrop.y + activeCrop.height, "nesw-resize"],
+										[activeCrop.x + activeCrop.width, activeCrop.y + activeCrop.height, "nwse-resize"],
+									] as const
+								).map(([cx, cy, cursor], idx) => (
+									<circle
+										cx={cx}
+										cy={cy}
+										fill="#ffffff"
+										key={idx}
+										r={6}
+										stroke="#111827"
+										strokeWidth={1.75}
+										style={{ pointerEvents: "auto", cursor }}
+									/>
+								))
+							: null}
 					</g>
 				) : null}
 
