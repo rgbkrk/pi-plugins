@@ -4,7 +4,7 @@
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { MentionPart, MentionTypeName } from "@earendil-works/pi-roam/v1/mentions";
 import type { SendPart } from "@earendil-works/pi-roam/v1/sessions";
-import { Leaf, Mark, type Node as WGNode, type Plot } from "wordgard/doc";
+import { Elt, Leaf, Mark, type Node as WGNode, type Plot } from "wordgard/doc";
 import { Decoration } from "wordgard/editor";
 import {
 	blockDoc,
@@ -57,19 +57,32 @@ export const DictatedMark = Mark.define("Dictated", {
 	},
 });
 
+/** Short display label for a mention chip inside the composer. */
+function chipDisplayLabel(value: MentionLeafValue): string {
+	const raw = value.label.replace(/\s+/g, " ").trim();
+	const trimmed = raw.length > 48 ? `${raw.slice(0, 47)}…` : raw;
+	if (value.type === "rgbkrk.page-annotate.notes") return `✎ ${trimmed}`;
+	if (value.type === "rgbkrk.add-to-chat.annotation") return `❝ ${trimmed}`;
+	if (value.type === "pi.files.file") return `📎 ${trimmed}`;
+	return `@${trimmed}`;
+}
+
 /** Inline atomic leaf rendering a Pi Roam mention chip (`@file`, `add-to-chat` annotation, `page-annotate`, etc.). */
 export const MentionLeaf = Leaf.Type.define<MentionLeafValue>("MentionChip", {
 	inline: true,
 	toText: (node) => `@${node.param.label}`,
 	shape: {
-		element: "span",
-		attributes: (value) => ({
-			"data-wg-mention": value.type,
-			"data-wg-mention-id": value.id,
-			contenteditable: "false",
-			title: `@${value.label}`,
-		}),
-		content: (value) => `@${value.label}`,
+		structure: (value) =>
+			Elt.mk(
+				"span",
+				{
+					"data-wg-mention": value.type,
+					"data-wg-mention-id": value.id,
+					contenteditable: "false",
+					title: value.label,
+				},
+				[chipDisplayLabel(value)],
+			),
 	},
 });
 

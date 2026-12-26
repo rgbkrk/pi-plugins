@@ -30,8 +30,8 @@
 }
 
 .editorHost {
-	min-block-size: 28px;
-	max-block-size: 38dvh;
+	min-block-size: 54px;
+	max-block-size: 40dvh;
 	overflow-y: auto;
 	font: var(--semantic-typography-ui-primary);
 	line-height: 1.5;
@@ -56,6 +56,7 @@
 	display: block;
 	flex: auto;
 	min-inline-size: 0;
+	min-block-size: 50px;
 	margin: 0;
 	padding: 2px 4px;
 	white-space: pre-wrap;

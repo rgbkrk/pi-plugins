@@ -1,3 +1,10 @@
+## [0.3.6]
+
+### Fixed
+
+- Rendered mention, annotation, and file chips using Wordgard's `Shape.Structure` (`Elt.mk("span", attrs, [label])`) instead of an ignored `content` field so chips display full readable labels (`✎`, `❝`, `📎`, `@`) instead of empty blips (verified in `editor-mount.test.ts`).
+- Increased `.editorHost` / `wg-content` minimum height to ~2+ lines (`54px`) for a roomier composer box.
+
 ## [0.3.5]
 
 ### Fixed

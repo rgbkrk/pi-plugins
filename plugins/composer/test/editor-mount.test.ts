@@ -138,7 +138,9 @@ describe("Wordgard editor mount in DOM", () => {
 					},
 				});
 				wg.flush();
-				assert.ok(mount.querySelector("[data-wg-mention]"), "expected rendered [data-wg-mention] chip");
+				const chipEl = mount.querySelector("[data-wg-mention]");
+				assert.ok(chipEl, "expected rendered [data-wg-mention] chip");
+				assert.match(chipEl.textContent ?? "", /1 page annotation/, "expected visible label text inside chip");
 			} finally {
 				wg.dom.remove();
 			}
