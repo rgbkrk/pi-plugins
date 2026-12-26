@@ -1,3 +1,10 @@
+## [0.4.1]
+
+### Fixed
+
+- Fixed crash when typing `@` (`undefined is not an object (evaluating 'e.rank')`): `suggestions.tsx` had called `groupOrder(entry.group)` instead of `groupRank(entry.group)`.
+- Fixed `OrderedList` type check in `schema.ts` (`node.type === OrderedList` rather than `OrderedList.type`) and updated `tsconfig.json` `include` to cover `plugins/**/*.ts` and `plugins/**/*.tsx`.
+
 ## [0.4.0]
 
 ### Added

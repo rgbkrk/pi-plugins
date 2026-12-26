@@ -544,8 +544,8 @@ export function docToSendParts(doc: Plot.Doc): SendPart[] {
 			pushText(text);
 			return;
 		}
-		if (node.type === BulletList.type || node.type === OrderedList.type) {
-			const ordered = node.type === OrderedList.type;
+		if (node.type === BulletList.type || node.type === OrderedList) {
+			const ordered = node.type === OrderedList;
 			const children = (node as Plot).content;
 			for (let i = 0; i < children.length; i += 1) {
 				if (i > 0) pushText("\n");

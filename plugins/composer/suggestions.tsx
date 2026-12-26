@@ -8,7 +8,6 @@ import type { MentionScope, MentionTypeName, MentionWhere } from "@earendil-work
 import { ChevronRightIcon, useMessages, useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import {
 	type Found,
-	groupOrder,
 	groupRank,
 	type MentionTypeEntry,
 	MentionTypes,
@@ -100,7 +99,7 @@ const MentionSourceMount = memo(function MentionSourceMount({
 	const title = text(entry.page.title);
 	const Source = entry.page.source as ComponentType<SourceProps<JsonValue>> | undefined;
 	const id = `mention:${entry.type.name}`;
-	const order = groupOrder(entry.group);
+	const order = groupRank(entry.group);
 	const defaultIcon = entry.page.icon;
 
 	const latest = useRef({ onReport, title, order, type: entry.type.name, defaultIcon });
@@ -109,17 +108,20 @@ const MentionSourceMount = memo(function MentionSourceMount({
 	const report = useCallback(
 		(found: Found<JsonValue>) => {
 			const cur = latest.current;
-			const items: MentionChoice[] = found.items.map((item: SourceItem<JsonValue>) => ({
-				kind: "mention",
-				key: `${cur.type}:${item.key}`,
-				type: cur.type,
-				subject: item.subject,
-				label: item.label,
-				hint: item.hint,
-				enter: item.enter,
-				icon: item.icon ?? cur.defaultIcon,
-				score: item.score,
-			}));
+			const items: MentionChoice[] = found.items.map((item: SourceItem<JsonValue>) => {
+				const enter = (item as { readonly enter?: string }).enter;
+				return {
+					kind: "mention",
+					key: `${cur.type}:${item.key}`,
+					type: cur.type,
+					subject: item.subject,
+					label: item.label,
+					hint: item.hint,
+					enter,
+					icon: item.icon ?? cur.defaultIcon,
+					score: item.score,
+				};
+			});
 			cur.onReport(id, {
 				id,
 				title: cur.title,
@@ -258,14 +260,19 @@ export function WordgardSuggestions({
 		return out;
 	}, [matchingParts, mentionTypes]);
 
-	const activeTextSources = useMemo(
-		() =>
-			matchingParts.filter(
-				(part): part is Extract<SuggestionPart, { readonly completes: { readonly kind: "text" } }> =>
-					part.completes.kind === "text",
-			),
-		[matchingParts],
-	);
+	const activeTextSources = useMemo(() => {
+		const out: Array<{
+			readonly part: string;
+			readonly title: string;
+			readonly source: ComponentType<TextSourceProps>;
+		}> = [];
+		for (const part of matchingParts) {
+			if (part.completes.kind === "text") {
+				out.push({ part: part.part, title: text(part.completes.title), source: part.completes.source });
+			}
+		}
+		return out;
+	}, [matchingParts, text]);
 
 	const [reports, setReports] = useState<ReadonlyMap<string, GroupReport>>(() => new Map());
 	const onReport = useCallback((id: string, next: GroupReport | null) => {
@@ -297,11 +304,10 @@ export function WordgardSuggestions({
 		}
 
 		currentGroups.sort((a, b) => {
+			if (a.order !== b.order) return a.order - b.order;
 			const topA = a.items[0]?.score ?? 0;
 			const topB = b.items[0]?.score ?? 0;
-			const rankDiff = groupRank(topB, b.order) - groupRank(topA, a.order);
-			if (rankDiff !== 0) return rankDiff;
-			return a.order - b.order;
+			return topB - topA;
 		});
 
 		const flatItems: AnyChoice[] = [];
@@ -402,8 +408,8 @@ export function WordgardSuggestions({
 					part={entry.part}
 					query={match.query}
 					scope={scope}
-					Source={entry.completes.source}
-					title={text(entry.completes.title)}
+					Source={entry.source}
+					title={entry.title}
 					where={where}
 				/>
 			))}
