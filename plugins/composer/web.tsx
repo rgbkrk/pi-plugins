@@ -2,13 +2,14 @@
 // editor supporting Markdown blocks, inline mention/annotation/file chips, editable dictated spans, and atomic
 // range splices with exact-span polish shimmer decorations.
 
-import { Composer as ElanorComposer, IconButton, Notice } from "@earendil-works/elanor-react";
-import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
-import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
+import { Composer as ElanorComposer, IconButton, Notice, Tooltip } from "@earendil-works/elanor-react";
+import { defineFacet, type JsonValue, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import type { MentionTypeName, MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 import { AgentConversation, type SendPart, type SendTo, type WhenBusy } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
 	ArrowUpwardIcon,
+	AutoAwesomeIcon,
 	Components,
 	componentOf,
 	createPortal,
@@ -19,6 +20,12 @@ import {
 	useMessages,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
+import {
+	PreferenceChoice,
+	type PreferenceControlProps,
+	preferenceView,
+	usePreference,
+} from "@earendil-works/pi-roam/v1/web/preferences";
 import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type Attach,
@@ -52,6 +59,7 @@ import { GardSelection, GardState } from "wordgard/state";
 import { CodeBlock, CodeBlockLanguage, Paragraph } from "wordgard/types";
 import { type RichComposerHandle, registerRichComposer } from "./bridge.ts";
 import styles from "./composer.module.css";
+import { ComposerRefineModel, ComposerRefiner, REFINE_PRESETS } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	composerSchemaExtensions,
@@ -68,6 +76,12 @@ import {
 	trackedSpansField,
 	trackSpanEffect,
 } from "./schema.ts";
+import {
+	type SuggestionKeyHandler,
+	useSuggestionEntries,
+	WordgardSuggestions,
+} from "./suggestions.tsx";
+import { type ActiveTriggerMatch, findActiveTrigger } from "./trigger-match.ts";
 
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
 const NO_READ = [] as const;
@@ -184,8 +198,47 @@ function loadSavedDraft(draftKey: string, state: GardState): Plot.Doc | undefine
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [componentOf(Composer, WordgardComposer, { replaces: true })]);
+	preferenceView(self, {
+		preference: ComposerRefineModel,
+		title: messages.message("prefRefineTitle"),
+		group: messages.message("prefGroup"),
+		description: messages.message("prefRefineHint"),
+		component: RefineModelPicker,
+	});
 	pageHold(self, HandedSendHold);
 });
+
+const EMPTY_PARAMS = {} as const;
+
+/** Settings control for picking the fast model behind ⌘⇧R prompt tightening. */
+function RefineModelPicker(named: PreferenceControlProps) {
+	const [model, set] = usePreference(ComposerRefineModel);
+	return (
+		<PreferenceChoice
+			data={{ "data-preference-choice": ComposerRefineModel.name }}
+			onPick={set}
+			options={REFINE_PRESETS.map((preset) => ({ value: preset.id, label: preset.label }))}
+			value={model}
+			{...named}
+		/>
+	);
+}
+
+/** Reads the last 2 visible messages in this conversation to give the prompt refiner accurate context. */
+function readRecentConversationContext(anchor: Element | null): string | undefined {
+	const root = anchor?.closest("[data-attach-drop]");
+	if (!root) return undefined;
+	const nodes = Array.from(root.querySelectorAll("[data-transcript-answer], [data-transcript-user]"));
+	if (nodes.length === 0) return undefined;
+	const parts: string[] = [];
+	for (const node of nodes.slice(-2)) {
+		const role = node.hasAttribute("data-transcript-answer") ? "Assistant" : "User";
+		const text = (node.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 700);
+		if (text !== "") parts.push(`${role}: ${text}`);
+	}
+	const combined = parts.join("\n").slice(0, 1_600);
+	return combined || undefined;
+}
 
 /** Keeps focus in Wordgard when clicking composer toolbar buttons. */
 function keepFocus(event: MouseEvent<HTMLElement>): void {
@@ -279,14 +332,24 @@ export function WordgardComposer(props: ComposerProps) {
 	const { t } = useMessages(messages);
 	const { overlap } = useAction();
 	const partsRegistry = useRegistry(ComposerParts);
+	const suggestionEntries = useSuggestionEntries();
+	const refiner = useHeld(ComposerRefiner, EMPTY_PARAMS, NO_READ);
+	const refinerAction = useAction(refiner.kind === "ready" ? refiner.held : undefined);
+	const [refineModel] = usePreference(ComposerRefineModel);
 
+	const panelRef = useRef<HTMLDivElement>(null);
 	const mountRef = useRef<HTMLDivElement>(null);
 	const fileInputRef = useRef<HTMLInputElement>(null);
 	const editorRef = useRef<Wordgard | null>(null);
 	const flashTimerRef = useRef<number | null>(null);
 	const previewUrlsRef = useRef(new Map<string, string>());
+	const suggestionKeysRef = useRef<SuggestionKeyHandler | null>(null);
+	const dismissedTriggerAtRef = useRef<number | null>(null);
 
 	const [empty, setEmpty] = useState(true);
+	const [hasSelection, setHasSelection] = useState(false);
+	const [refining, setRefining] = useState(false);
+	const [activeTrigger, setActiveTrigger] = useState<ActiveTriggerMatch | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [uploading, setUploading] = useState(0);
 	const [attachFn, setAttachFn] = useState<Attach | undefined>(undefined);
@@ -297,6 +360,8 @@ export function WordgardComposer(props: ComposerProps) {
 		readonly left: number;
 	} | null>(null);
 
+	const triggers = useMemo(() => suggestionEntries.map((entry) => entry.trigger), [suggestionEntries]);
+
 	useEffect(() => {
 		const urls = previewUrlsRef.current;
 		return () => {
@@ -305,9 +370,9 @@ export function WordgardComposer(props: ComposerProps) {
 		};
 	}, []);
 
-	const latestRef = useRef({ props, overlap, attachFn });
+	const latestRef = useRef({ props, overlap, attachFn, triggers, refiner, refinerAction, refineModel });
 	useLayoutEffect(() => {
-		latestRef.current = { props, overlap, attachFn };
+		latestRef.current = { props, overlap, attachFn, triggers, refiner, refinerAction, refineModel };
 	});
 
 	const clearDoc = useCallback((wg: Wordgard) => {
@@ -511,6 +576,182 @@ export function WordgardComposer(props: ComposerProps) {
 		[insertValue],
 	);
 
+	const flashRanges = useCallback((ranges: readonly TextRange[]) => {
+		const wg = editorRef.current;
+		if (wg === null || ranges.length === 0) return;
+		wg.dispatch({ effects: [setFlashRanges.of(ranges)] });
+		if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
+		flashTimerRef.current = window.setTimeout(() => {
+			flashTimerRef.current = null;
+			editorRef.current?.dispatch({ effects: [setFlashRanges.of([])] });
+		}, 1_150);
+	}, []);
+
+	/**
+	 * Tightens the current selection (or the entire draft / active paragraph when nothing is selected) via
+	 * `ComposerRefiner`, then atomically splices the refined text in place with a word-level green diff flash.
+	 */
+	const tightenPrompt = useCallback(async () => {
+		const wg = editorRef.current;
+		const { refiner: curRefiner, refinerAction: curAction, refineModel: curModel } = latestRef.current;
+		if (wg === null || curRefiner.kind !== "ready" || isDocEmpty(wg.state.doc)) return;
+
+		const sel = wg.state.selection;
+		let targetFrom: number;
+		let targetTo: number;
+
+		if (!sel.empty) {
+			targetFrom = sel.from;
+			targetTo = sel.to;
+		} else {
+			// Check if the document has any inline MentionLeaf chips; if so, tighten the active paragraph's text
+			// without clobbering chips; otherwise tighten the whole document text.
+			let hasChips = false;
+			wg.state.doc.iterate(0, wg.state.doc.length, (node) => {
+				if (node.type === MentionLeaf) {
+					hasChips = true;
+					return false;
+				}
+				return undefined;
+			});
+			if (hasChips) {
+				const resolved = wg.state.doc.resolve(sel.head);
+				if (resolved.depth < 1) return;
+				const enc = resolved.parentAt(resolved.depth);
+				targetFrom = enc.pos + 1;
+				targetTo = enc.pos + enc.node.length - 1;
+				// Ensure the target paragraph itself contains no MentionLeaf chips before replacing.
+				let paraHasChip = false;
+				wg.state.doc.iterate(targetFrom, targetTo, (node) => {
+					if (node.type === MentionLeaf) {
+						paraHasChip = true;
+						return false;
+					}
+					return undefined;
+				});
+				if (paraHasChip) return;
+			} else {
+				targetFrom = 1;
+				targetTo = Math.max(1, wg.state.doc.length - 1);
+			}
+		}
+
+		const originalText = textBetween(wg.state.doc, targetFrom, targetTo);
+		if (originalText.trim() === "") return;
+
+		setRefining(true);
+		setError(null);
+		try {
+			const recentContext = readRecentConversationContext(panelRef.current);
+			const res = await curAction.overlap((ctx) =>
+				curRefiner.held.plain.refine(
+					{ text: originalText, mode: "tighten", recentContext, model: curModel },
+					ctx,
+				),
+			);
+			if (res.kind === "failed") {
+				setError(res.error);
+				return;
+			}
+			if (!res.value.refined) {
+				if (res.value.error) setError(res.value.error);
+				return;
+			}
+			const refined = res.value.text.trim();
+			if (refined === "" || refined === originalText.trim()) return;
+
+			const curWg = editorRef.current;
+			if (curWg === null || targetTo > curWg.state.doc.length) return;
+			// Safety check: if the user edited or sent the draft while tightening was in flight, step aside cleanly.
+			if (textBetween(curWg.state.doc, targetFrom, targetTo) !== originalText) return;
+
+			const changedRanges = diffChangedRanges(originalText, refined, targetFrom);
+			const paragraphs = refined.split(/\n{2,}/);
+			if (!sel.empty || paragraphs.length === 1) {
+				curWg.dispatch({
+					changes: { from: targetFrom, to: targetTo, insert: [Leaf.text(refined)] },
+					selection: GardSelection.Text.create({ anchor: targetFrom + refined.length }),
+				});
+				if (changedRanges.length > 0) flashRanges(changedRanges);
+			} else {
+				const nodes = paragraphs.map((p) => Paragraph.create(p ? [Leaf.text(p)] : []));
+				curWg.dispatch({
+					changes: { from: 0, to: curWg.state.doc.length, insert: nodes },
+					selection: GardSelection.Text.create({ anchor: Math.max(1, curWg.state.doc.length - 1) }),
+				});
+				flashRanges([{ from: 1, to: Math.min(1 + paragraphs[0]!.length, curWg.state.doc.length - 1) }]);
+			}
+			curWg.focus();
+		} finally {
+			setRefining(false);
+		}
+	}, [flashRanges]);
+
+	const handlePickMention = useCallback(
+		(
+			choice: { readonly type: MentionTypeName; readonly subject: JsonValue; readonly label: string },
+			match: ActiveTriggerMatch,
+		) => {
+			const wg = editorRef.current;
+			if (wg === null) return;
+			const from = Math.max(0, Math.min(wg.state.doc.length, match.from));
+			const to = Math.max(from, Math.min(wg.state.doc.length, match.to));
+			const leafVal: MentionLeafValue = {
+				id: crypto.randomUUID(),
+				type: choice.type,
+				subject: choice.subject,
+				label: choice.label,
+			};
+			const nodes: Token[] = [MentionLeaf.of(leafVal), Leaf.text(" ")];
+			wg.dispatch({
+				changes: { from, to, insert: nodes },
+				selection: GardSelection.Text.create({
+					anchor: from + nodes.reduce((n, el) => n + el.length, 0),
+					marks: Mark.none,
+				}),
+			});
+			dismissedTriggerAtRef.current = null;
+			setActiveTrigger(null);
+			wg.focus();
+		},
+		[],
+	);
+
+	const handlePickText = useCallback((insertText: string, match: ActiveTriggerMatch) => {
+		const wg = editorRef.current;
+		if (wg === null) return;
+		const from = Math.max(0, Math.min(wg.state.doc.length, match.from));
+		const to = Math.max(from, Math.min(wg.state.doc.length, match.to));
+		wg.dispatch({
+			changes: { from, to, insert: [Leaf.text(insertText)] },
+			selection: GardSelection.Text.create({ anchor: from + insertText.length, marks: Mark.none }),
+		});
+		dismissedTriggerAtRef.current = null;
+		setActiveTrigger(null);
+		wg.focus();
+	}, []);
+
+	const handleDrillDown = useCallback((enter: string, match: ActiveTriggerMatch) => {
+		const wg = editorRef.current;
+		if (wg === null) return;
+		const from = Math.max(0, Math.min(wg.state.doc.length, match.from));
+		const to = Math.max(from, Math.min(wg.state.doc.length, match.to));
+		const nextText = `${match.character}${enter}`;
+		wg.dispatch({
+			changes: { from, to, insert: [Leaf.text(nextText)] },
+			selection: GardSelection.Text.create({ anchor: from + nextText.length, marks: Mark.none }),
+		});
+		dismissedTriggerAtRef.current = null;
+		wg.focus();
+	}, []);
+
+	const handleCloseSuggestions = useCallback(() => {
+		setActiveTrigger((cur) => {
+			if (cur !== null) dismissedTriggerAtRef.current = cur.from;
+			return null;
+		});
+	}, []);
+
 	// Mount Wordgard once on the host div.
 	useEffect(() => {
 		const mount = mountRef.current;
@@ -555,6 +796,7 @@ export function WordgardComposer(props: ComposerProps) {
 		const sendEnter = KeyBinding.of({
 			key: "Enter",
 			run: (wg) => {
+				if (suggestionKeysRef.current?.pick()) return true;
 				if (maybeConvertFence(wg)) return true;
 				const cb = enclosingCodeBlock(wg.state.doc, wg.state.selection.head);
 				if (cb !== null) {
@@ -585,11 +827,27 @@ export function WordgardComposer(props: ComposerProps) {
 			key: "Shift-Enter",
 			run: (wg) => maybeConvertFence(wg),
 		});
-		// Pressing ArrowDown at the last line of a CodeBlock (or on a trailing gap cursor) jumps cleanly into a real
-		// editable Paragraph below it instead of stranding the cursor on Wordgard's horizontal gap cursor.
+		const suggestionUp = KeyBinding.of({
+			key: "ArrowUp",
+			run: () => {
+				if (suggestionKeysRef.current === null) return false;
+				suggestionKeysRef.current.move(-1);
+				return true;
+			},
+		});
+		const suggestionTab = KeyBinding.of({
+			key: "Tab",
+			run: () => suggestionKeysRef.current?.tab() ?? false,
+		});
+		// Pressing ArrowDown moves the open suggestion list if shown; otherwise exits the last line of a CodeBlock
+		// (or a trailing gap cursor) cleanly into a real editable Paragraph below it.
 		const arrowDownExitCode = KeyBinding.of({
 			key: "ArrowDown",
 			run: (wg) => {
+				if (suggestionKeysRef.current !== null) {
+					suggestionKeysRef.current.move(1);
+					return true;
+				}
 				const sel = wg.state.selection;
 				if (!sel.empty) return false;
 				const resolved = wg.state.doc.resolve(sel.head);
@@ -626,6 +884,13 @@ export function WordgardComposer(props: ComposerProps) {
 				return true;
 			},
 		});
+		const modShiftRefine = KeyBinding.of({
+			key: "Shift-Mod-r",
+			run: () => {
+				void tightenPrompt();
+				return true;
+			},
+		});
 		const queueAltEnter = KeyBinding.of({
 			key: "Alt-Enter",
 			run: () => {
@@ -636,6 +901,10 @@ export function WordgardComposer(props: ComposerProps) {
 		const stopEscape = KeyBinding.of({
 			key: "Escape",
 			run: (wg) => {
+				if (suggestionKeysRef.current !== null) {
+					suggestionKeysRef.current.close();
+					return true;
+				}
 				if (latestRef.current.props.stop !== undefined && isDocEmpty(wg.state.doc)) {
 					stop();
 					return true;
@@ -656,6 +925,19 @@ export function WordgardComposer(props: ComposerProps) {
 				setEmpty(isDocEmpty(update.state.doc));
 				saveDraft(latestRef.current.props.draft, update.state.doc);
 			}
+			const sel = update.state.selection;
+			setHasSelection(!sel.empty);
+			if (sel.empty && latestRef.current.triggers.length > 0) {
+				const found = findActiveTrigger(update.state.doc, sel.head, latestRef.current.triggers);
+				if (found !== null && dismissedTriggerAtRef.current === found.from) {
+					setActiveTrigger(null);
+				} else {
+					if (found === null) dismissedTriggerAtRef.current = null;
+					setActiveTrigger(found);
+				}
+			} else {
+				setActiveTrigger(null);
+			}
 		});
 
 		const baseState = GardState.create({
@@ -665,8 +947,11 @@ export function WordgardComposer(props: ComposerProps) {
 				wgPlaceholder(props.placeholder ?? t("placeholder")),
 				sendEnter,
 				shiftEnterFence,
+				suggestionUp,
+				suggestionTab,
 				arrowDownExitCode,
 				modEnterSend,
+				modShiftRefine,
 				queueAltEnter,
 				stopEscape,
 				pasteFiles,
@@ -925,7 +1210,7 @@ export function WordgardComposer(props: ComposerProps) {
 
 	return (
 		<ElanorComposer.Root onAttach={(files) => attachFiles(files)} toText={() => ""}>
-			<div className={styles.panel} data-composer="" data-rich-composer="">
+			<div className={styles.panel} data-composer="" data-rich-composer="" ref={panelRef}>
 				{slots.includes("attach") ? <AttachBridge onAttachReady={setAttachFn} where={props.where} /> : null}
 
 				{props.header !== undefined || props.notice !== undefined || error !== null ? (
@@ -949,6 +1234,18 @@ export function WordgardComposer(props: ComposerProps) {
 				) : null}
 
 				<div className={styles.field} data-composer-field="">
+					{slots.includes("suggestions") && activeTrigger !== null ? (
+						<WordgardSuggestions
+							entries={suggestionEntries}
+							keyHandlerRef={suggestionKeysRef}
+							match={activeTrigger}
+							onClose={handleCloseSuggestions}
+							onDrillDown={handleDrillDown}
+							onPickMention={handlePickMention}
+							onPickText={handlePickText}
+							where={props.where}
+						/>
+					) : null}
 					{/* biome-ignore lint/a11y/noStaticElementInteractions: delegated hover preview for inline mention chips. */}
 					<div
 						className={styles.editorHost}
@@ -980,6 +1277,31 @@ export function WordgardComposer(props: ComposerProps) {
 							{uploading > 0 ? <span className={styles.uploading}>{t("uploading")}</span> : null}
 						</div>
 						<div className={styles.controlsEnd}>
+							{!empty ? (
+								<Tooltip.Root>
+									<Tooltip.Trigger
+										render={
+											<IconButton
+												aria-label={hasSelection ? t("tightenSelection") : t("tighten")}
+												className={refining ? styles.refiningBtn : undefined}
+												data-composer-tighten=""
+												disabled={refining || refiner.kind !== "ready"}
+												hierarchy="tertiary"
+												onClick={() => void tightenPrompt()}
+											>
+												<AutoAwesomeIcon />
+											</IconButton>
+										}
+									/>
+									<Tooltip.Portal>
+										<Tooltip.Positioner>
+											<Tooltip.Popup>
+												{refining ? t("tightening") : hasSelection ? t("tightenSelection") : t("tighten")}
+											</Tooltip.Popup>
+										</Tooltip.Positioner>
+									</Tooltip.Portal>
+								</Tooltip.Root>
+							) : null}
 							{controlParts.map(({ part, component: Part }) => (
 								<span className={styles.entry} key={part}>
 									<Part {...buttonProps} />

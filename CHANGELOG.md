@@ -1,3 +1,15 @@
+## [0.4.0]
+
+### Added
+
+- **`@` mention & `/` slash command autocomplete in `rgbkrk.composer`** (`plugins/composer/trigger-match.ts`, `plugins/composer/suggestions.tsx`):
+  - Full trigger matching (`word-start`, `start`, `line-start`, `anywhere`, `spaces`, full-width characters, suppressed inside `CodeBlock` and inline `Code` marks).
+  - Consumes Pi Roam's native `ComposerParts` (`slot: "suggestions"`) and `MentionTypes` sources (files, people, agents, sessions, workspaces, models, things, `/compact`, skills, prompt templates) with keyboard navigation (`↑`/`↓`, `Enter`, `Tab` folder drill-down, `Esc`).
+- **Prompt Refiner / "Tighten this" (`⌘⇧R` + ✨ button)** (`plugins/composer/contract.ts`, `plugins/composer/server.ts`, `plugins/composer/web.tsx`):
+  - Selection-aware tightening (refines the selected passage, or the active draft/paragraph when nothing is selected) via Pi Roam's configured `ModelProvider`s (`ComposerRefineModel` preference in **Settings → Preferences → Rich Composer**, defaulting to **Inkling 2 Mini**).
+  - Atomically splices the tightened text into Wordgard with the word-level green git-diff flash and full `⌘Z` undo support.
+- Added deep test suites (`plugins/composer/test/trigger-match.test.ts`, `plugins/composer/test/refiner.test.ts`); `tsc -p .` (0 errors) and `npm test` (20/20 across 7 suites) passing.
+
 ## [0.3.18]
 
 ### Changed

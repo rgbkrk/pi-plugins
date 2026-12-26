@@ -14,6 +14,7 @@
 }
 
 .field {
+	position: relative;
 	display: flex;
 	flex-direction: column;
 	gap: 6px;
@@ -391,4 +392,136 @@
 	flex-direction: column;
 	gap: 4px;
 	font: var(--semantic-typography-ui-secondary);
+}
+
+/* Floating `@` mention and `/` slash command autocomplete popup anchored above the composer field. */
+.suggestionsPopup {
+	position: absolute;
+	inset-block-end: calc(100% + 6px);
+	inset-inline-start: 0;
+	inline-size: min(420px, 100%);
+	max-block-size: min(320px, 42dvh);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	z-index: 70;
+	display: flex;
+	flex-direction: column;
+	padding: 4px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-medium, 10px);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.suggestionsEmpty {
+	padding: 8px 10px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.suggestionGroup {
+	display: flex;
+	flex-direction: column;
+}
+
+.suggestionHeading {
+	padding: 6px 8px 3px;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.72rem;
+	font-weight: 600;
+	letter-spacing: 0.02em;
+}
+
+.suggestionRow {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	inline-size: 100%;
+	padding: 5px 8px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small, 6px);
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.875rem;
+	text-align: start;
+	cursor: pointer;
+}
+
+.suggestionRow[data-highlighted] {
+	background:
+		linear-gradient(
+			var(--semantic-color-background-fill-ghost-neutral-hover),
+			var(--semantic-color-background-fill-ghost-neutral-hover)
+		),
+		var(--semantic-color-background-surface);
+}
+
+.suggestionIcon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	flex: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+.suggestionIcon svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.suggestionLabel {
+	flex: none;
+	max-inline-size: 65%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.suggestionHint {
+	flex: 1 1 auto;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.75rem;
+	text-align: end;
+}
+
+.suggestionEnter {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	margin-inline-start: auto;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.72rem;
+}
+
+.suggestionKey {
+	opacity: 0;
+}
+
+.suggestionRow[data-highlighted] .suggestionKey {
+	opacity: 1;
+}
+
+.refiningBtn {
+	color: var(--semantic-color-border-information, #2563eb);
+	animation: wgRefinePulse 1s ease-in-out infinite;
+}
+
+@keyframes wgRefinePulse {
+	0%,
+	100% {
+		opacity: 1;
+	}
+	50% {
+		opacity: 0.4;
+	}
 }

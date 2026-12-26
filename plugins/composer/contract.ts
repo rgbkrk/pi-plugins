@@ -1,0 +1,73 @@
+// The Rich Composer plugin's shared contract: server-side prompt refiner ("Tighten this", ⌘⇧R) and preference.
+
+import { bool, method, obj, oneOf, opt, PersonId, Server, str } from "@earendil-works/pi-roam/v1";
+import { composerPlugin } from "./plugin.ts";
+
+/** Fast, low-cost models suited for sub-second prompt tightening. */
+export const REFINE_PRESETS = [
+	{ id: "thinkingmachines/inkling-2-mini", label: "Inkling 2 Mini" },
+	{ id: "thinkingmachines/inkling-2-small", label: "Inkling 2 Small" },
+	{ id: "google/gemini-2.5-flash-lite", label: "Gemini 2.5 Flash Lite" },
+] as const;
+
+export type RefinePresetId = (typeof REFINE_PRESETS)[number]["id"];
+
+/** User preference in Pi Roam Settings for which model powers ⌘⇧R prompt tightening. */
+export const ComposerRefineModel = composerPlugin.preference<RefinePresetId>("refine-model", {
+	version: 1,
+	schema: oneOf("thinkingmachines/inkling-2-mini", "thinkingmachines/inkling-2-small", "google/gemini-2.5-flash-lite"),
+	default: "thinkingmachines/inkling-2-mini",
+});
+
+/** Refinement modes supported by `ComposerRefiner`. */
+export const RefineMode = oneOf("tighten");
+
+/** Server remote object for tightening/structuring a prompt or selected passage via Pi Roam's configured providers. */
+export const ComposerRefiner = composerPlugin.remote("refiner", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: {},
+	methods: {
+		refine: method(
+			obj({
+				text: str({ min: 1, max: 32_000 }),
+				mode: opt(RefineMode),
+				recentContext: opt(str({ max: 2_000 })),
+				model: opt(str({ max: 128 })),
+			}),
+			obj({
+				text: str(),
+				refined: bool(),
+				modelUsed: opt(str()),
+				error: opt(str()),
+			}),
+		),
+	},
+});
+
+export const REFINE_SYSTEM_PROMPT = [
+	"You tighten and clarify draft prompts written by a software engineer for an AI coding assistant.",
+	"Preserve the author's exact intent, every technical detail, file path, symbol name, code snippet, and any @mention tokens verbatim.",
+	"Remove verbal filler, hedging, repetition, and rambling; improve clarity and structure only where it genuinely helps.",
+	"Never answer the prompt, never add commentary or preamble, and never wrap the result in quotes or code fences unless they were already part of the prompt.",
+	"Output ONLY the tightened prompt text.",
+].join(" ");
+
+/** Builds the user prompt sent to the refiner model. */
+export function buildRefineUserPrompt(text: string, recentContext?: string): string {
+	const ctx = recentContext?.trim();
+	if (ctx) {
+		return [
+			"Recent conversation context (for disambiguating terms and references only; do NOT answer it):",
+			ctx,
+			"",
+			"Draft prompt to tighten:",
+			text,
+			"",
+			"Return ONLY the tightened prompt text:",
+		].join("\n");
+	}
+	return `Draft prompt to tighten:\n${text}\n\nReturn ONLY the tightened prompt text:`;
+}
