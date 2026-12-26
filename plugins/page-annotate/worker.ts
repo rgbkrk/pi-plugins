@@ -7,6 +7,8 @@ import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { mentionExpander } from "@earendil-works/pi-roam/v1/worker/mentions";
 import { formatPageAnnotationsExpansion, PageAnnotationsMention } from "./contract.ts";
 
+const MAX_SCREENSHOT_BYTES = 20 * 1024 * 1024;
+
 export default defineFacet((_host, self) => {
 	mentionExpander(self, PageAnnotationsMention, {
 		ids: (subject) =>
@@ -33,12 +35,25 @@ export default defineFacet((_host, self) => {
 							? toolsAt.env
 							: await at.envAt({ machine: subject.screenshot.machine as MachineId, folder: "/" }, ctx);
 					if (env) {
-						const bytes = await env.readFile(subject.screenshot.path);
-						content.push({
-							type: "image",
-							data: Buffer.from(bytes).toString("base64"),
-							mimeType: "image/png",
-						});
+						const opened = await env.openBinaryReader(subject.screenshot.path, undefined, ctx);
+						if (opened.ok) {
+							const reader = opened.value;
+							try {
+								const info = await reader.info(ctx);
+								if (info.ok && info.value.size > 0 && info.value.size <= MAX_SCREENSHOT_BYTES) {
+									const bytes = await reader.read(0, info.value.size, ctx);
+									if (bytes.ok) {
+										content.push({
+											type: "image",
+											data: Buffer.from(bytes.value).toString("base64"),
+											mimeType: "image/png",
+										});
+									}
+								}
+							} finally {
+								await reader.close(ctx);
+							}
+						}
 					}
 				} catch {
 					// If screenshot bytes can't be read, the structured notes still expand cleanly.

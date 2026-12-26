@@ -69,12 +69,22 @@ describe("Wordgard rich composer schema", () => {
 		assert.equal(DictatedMark.type.inclusive, false);
 	});
 
-	it("computes word-level diff ranges highlighting only changed/added words", () => {
+	it("computes word-level diff ranges highlighting only changed/added words even on long transcripts", () => {
 		const oldText = "I work on interact using auto merge today";
 		const newText = "I work on nteract using Automerge today";
 		const ranges = diffChangedRanges(oldText, newText, 10);
 		const slices = ranges.map((r) => newText.slice(r.from - 10, r.to - 10));
 		assert.deepEqual(slices, ["nteract", "Automerge"]);
 		assert.deepEqual(diffChangedRanges(newText, newText, 10), []);
+
+		// Long 300-word prefix should strip cleanly and highlight ONLY the single changed word at the end
+		const prefix = "already polished sentence here ".repeat(100);
+		const longOld = `${prefix}using interact`;
+		const longNew = `${prefix}using nteract`;
+		const longRanges = diffChangedRanges(longOld, longNew, 0);
+		assert.deepEqual(
+			longRanges.map((r) => longNew.slice(r.from, r.to)),
+			["nteract"],
+		);
 	});
 });

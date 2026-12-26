@@ -156,17 +156,33 @@ export function diffChangedRanges(oldText: string, newText: string, baseOffset: 
 	if (oldText === newText || newText === "") return [];
 	const a = tokenizeWords(oldText);
 	const b = tokenizeWords(newText);
-	// Guard against huge O(n*m) tables on very long multi-minute transcripts: fall back to whole-span highlight.
-	if (a.length * b.length > 160_000) {
-		return [{ from: baseOffset, to: baseOffset + newText.length }];
+
+	// Strip identical prefix and suffix tokens first so rolling checkpoints on long recordings stay tiny & O(changed).
+	let prefix = 0;
+	while (prefix < a.length && prefix < b.length && a[prefix]!.text === b[prefix]!.text) {
+		prefix += 1;
+	}
+	let aEnd = a.length;
+	let bEnd = b.length;
+	while (aEnd > prefix && bEnd > prefix && a[aEnd - 1]!.text === b[bEnd - 1]!.text) {
+		aEnd -= 1;
+		bEnd -= 1;
 	}
 
-	const m = a.length;
-	const n = b.length;
+	const aMid = a.slice(prefix, aEnd);
+	const bMid = b.slice(prefix, bEnd);
+	if (bMid.length === 0) return [];
+
+	const m = aMid.length;
+	const n = bMid.length;
+	if (m * n > 250_000) {
+		return [{ from: baseOffset + bMid[0]!.start, to: baseOffset + bMid[n - 1]!.end }];
+	}
+
 	const dp = new Uint16Array((m + 1) * (n + 1));
 	for (let i = m - 1; i >= 0; i -= 1) {
 		for (let j = n - 1; j >= 0; j -= 1) {
-			if (a[i]!.text === b[j]!.text) {
+			if (aMid[i]!.text === bMid[j]!.text) {
 				dp[i * (n + 1) + j] = dp[(i + 1) * (n + 1) + (j + 1)]! + 1;
 			} else {
 				const down = dp[(i + 1) * (n + 1) + j]!;
@@ -180,7 +196,7 @@ export function diffChangedRanges(oldText: string, newText: string, baseOffset: 
 	let i = 0;
 	let j = 0;
 	while (i < m && j < n) {
-		if (a[i]!.text === b[j]!.text) {
+		if (aMid[i]!.text === bMid[j]!.text) {
 			changed[j] = false;
 			i += 1;
 			j += 1;
@@ -196,10 +212,11 @@ export function diffChangedRanges(oldText: string, newText: string, baseOffset: 
 	let curStart = -1;
 	let curEnd = -1;
 	for (let k = 0; k < n; k += 1) {
-		const tok = b[k]!;
+		const tok = bMid[k]!;
 		const isSpace = /^\s+$/.test(tok.text);
 		const mark = changed[k] && !isSpace;
-		const bridgeSpace = isSpace && curStart !== -1 && k + 1 < n && changed[k + 1] && !/^\s+$/.test(b[k + 1]!.text);
+		const bridgeSpace =
+			isSpace && curStart !== -1 && k + 1 < n && changed[k + 1] && !/^\s+$/.test(bMid[k + 1]!.text);
 		if (mark || bridgeSpace) {
 			if (curStart === -1) curStart = tok.start;
 			curEnd = tok.end;

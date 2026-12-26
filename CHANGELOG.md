@@ -1,3 +1,10 @@
+## [0.3.9]
+
+### Fixed
+
+- Stripped identical prefix and suffix tokens before running LCS in `diffChangedRanges` so long recordings (200+ words) diff in <1ms and flash only the exact newly edited words instead of falling back to the entire paragraph.
+- Used `env.openBinaryReader` in `plugins/page-annotate/worker.ts` so unified Page Annotate chips actually embed the PNG screenshot image block right alongside the numbered notes inside the single `<mention>`.
+
 ## [0.3.8]
 
 ### Added
