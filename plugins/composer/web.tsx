@@ -3,20 +3,23 @@
 // range splices with exact-span polish shimmer decorations.
 
 import { Composer as ElanorComposer, IconButton, Notice } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
-import type { SendPart, SendTo, WhenBusy } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, type SendPart, type SendTo, type WhenBusy } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	AddIcon,
 	ArrowUpwardIcon,
 	Components,
 	componentOf,
 	createPortal,
+	pageHold,
 	StopCircleIcon,
 	useAction,
+	useHeld,
 	useMessages,
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
+import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type Attach,
 	type AttachReport,
@@ -26,7 +29,9 @@ import {
 	ComposerParts,
 	type ComposerProps,
 	type ComposerSegment,
+	type HandOver,
 	type Quote,
+	type SendHow,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	type ChangeEvent,
@@ -38,8 +43,9 @@ import {
 	useMemo,
 	useRef,
 	useState,
+	useSyncExternalStore,
 } from "react";
-import { Leaf, Mark, type Token } from "wordgard/doc";
+import { Leaf, Mark, type Node as WGNode, type Plot, type Token } from "wordgard/doc";
 import { KeyBinding, placeholder as wgPlaceholder, Wordgard } from "wordgard/editor";
 import { history } from "wordgard/history";
 import { GardSelection, GardState } from "wordgard/state";
@@ -63,10 +69,121 @@ import {
 } from "./schema.ts";
 
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
+const NO_READ = [] as const;
+const DRAFT_PREFIX = "rgbkrk.composer.draft.v1:";
+
+/** Pending first-message sends handed over from a New Session (`StartComposer`) screen. */
+type PendingHandedSend = {
+	readonly id: string;
+	readonly session: SessionId;
+	readonly parts: readonly SendPart[];
+	readonly how: SendHow;
+};
+
+let handedQueue: readonly PendingHandedSend[] = [];
+const handedListeners = new Set<() => void>();
+
+function notifyHanded(): void {
+	for (const fn of handedListeners) fn();
+}
+
+function enqueueHandedSend(entry: PendingHandedSend): void {
+	handedQueue = [...handedQueue, entry];
+	notifyHanded();
+}
+
+function removeHandedSend(id: string): void {
+	handedQueue = handedQueue.filter((e) => e.id !== id);
+	notifyHanded();
+}
+
+function subscribeHanded(listener: () => void): () => void {
+	handedListeners.add(listener);
+	return () => handedListeners.delete(listener);
+}
+
+function getHandedQueue(): readonly PendingHandedSend[] {
+	return handedQueue;
+}
+
+/** Page-lifetime hold that delivers messages handed over from New Session screens once the new session is ready. */
+function HandedSendHold() {
+	const items = useSyncExternalStore(subscribeHanded, getHandedQueue);
+	return (
+		<>
+			{items.map((item) => (
+				<HandedSendRunner item={item} key={item.id} />
+			))}
+		</>
+	);
+}
+
+function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
+	const main = useMainConversation(item.session);
+	const conversation = main.kind === "ready" ? main.conversation : undefined;
+	const feed = useHeld(
+		AgentConversation,
+		conversation === undefined ? undefined : { session: item.session, conversation },
+		NO_READ,
+	);
+	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
+	const { overlap } = useAction(sender);
+	const sentRef = useRef(false);
+
+	useEffect(() => {
+		if (sender === undefined || sentRef.current) return;
+		sentRef.current = true;
+		void overlap((ctx) =>
+			sender.submit(
+				{ parts: item.parts, whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
+				ctx,
+			),
+		).finally(() => {
+			removeHandedSend(item.id);
+		});
+	}, [sender, overlap, item]);
+
+	return null;
+}
+
+function saveDraft(draftKey: string, doc: Plot.Doc): void {
+	try {
+		const storageKey = `${DRAFT_PREFIX}${draftKey}`;
+		if (isDocEmpty(doc)) {
+			window.localStorage.removeItem(storageKey);
+		} else {
+			window.localStorage.setItem(storageKey, JSON.stringify(doc.toJSON()));
+		}
+	} catch {
+		// Ignore quota or storage errors.
+	}
+}
+
+function clearSavedDraft(draftKey: string): void {
+	try {
+		window.localStorage.removeItem(`${DRAFT_PREFIX}${draftKey}`);
+	} catch {
+		// Ignore storage errors.
+	}
+}
+
+function loadSavedDraft(draftKey: string, state: GardState): Plot.Doc | undefined {
+	try {
+		const raw = window.localStorage.getItem(`${DRAFT_PREFIX}${draftKey}`);
+		if (!raw) return undefined;
+		const parsed = JSON.parse(raw) as WGNode.JSON;
+		const node = state.schema.nodeFromJSON(parsed);
+		if (node.isPlot) return node as Plot.Doc;
+	} catch {
+		// Ignore corrupted or incompatible drafts.
+	}
+	return undefined;
+}
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	self.contribute(Components, [componentOf(Composer, WordgardComposer, { replaces: true })]);
+	pageHold(self, HandedSendHold);
 });
 
 /** Keeps focus in Wordgard when clicking composer toolbar buttons. */
@@ -199,6 +316,7 @@ export function WordgardComposer(props: ComposerProps) {
 			selection: GardSelection.Text.create({ anchor: 1 }),
 			effects: [setFlashRanges.of([]), trackSpanEffect.of({ kind: "clearAll" })],
 		});
+		clearSavedDraft(latestRef.current.props.draft);
 		setEmpty(true);
 	}, []);
 
@@ -211,12 +329,38 @@ export function WordgardComposer(props: ComposerProps) {
 			if (sendParts.length === 0) return;
 
 			const { props: curProps, overlap: curOverlap } = latestRef.current;
-			const how = { whenBusy, to: to ?? (curProps.chat?.on ? "people" : "agent") };
+			const how: SendHow = { whenBusy, to: to ?? (curProps.chat?.on ? "people" : "agent") };
 			const prevDoc = wg.state.doc;
 
 			clearDoc(wg);
 			curProps.notice?.onClose();
 			setError(null);
+
+			// Outside a session (StartComposer / New Session screen), pass a `handOver` callback so the newly created
+			// session receives the first message via our page-lifetime `HandedSendHold`.
+			if (curProps.where.session === undefined) {
+				let handed = false;
+				const handOver: HandOver = (session) => {
+					if (handed) return;
+					handed = true;
+					enqueueHandedSend({ id: crypto.randomUUID(), session, parts: sendParts, how });
+				};
+				void curOverlap((ctx) => curProps.send(sendParts, how, ctx, handOver)).then((result) => {
+					if (handed) return;
+					if (result.kind === "failed") {
+						setError(result.error);
+						const curWg = editorRef.current;
+						if (curWg !== null && isDocEmpty(curWg.state.doc)) {
+							curWg.dispatch({
+								changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.content },
+							});
+							saveDraft(curProps.draft, prevDoc);
+							setEmpty(false);
+						}
+					}
+				});
+				return;
+			}
 
 			void curOverlap((ctx) => curProps.send(sendParts, how, ctx)).then((result) => {
 				if (result.kind === "failed") {
@@ -227,6 +371,7 @@ export function WordgardComposer(props: ComposerProps) {
 						curWg.dispatch({
 							changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.content },
 						});
+						saveDraft(curProps.draft, prevDoc);
 						setEmpty(false);
 					}
 				}
@@ -393,10 +538,11 @@ export function WordgardComposer(props: ComposerProps) {
 		const updateListener = Wordgard.updateListener.of((update) => {
 			if (update.docChanged) {
 				setEmpty(isDocEmpty(update.state.doc));
+				saveDraft(latestRef.current.props.draft, update.state.doc);
 			}
 		});
 
-		const state = GardState.create({
+		const baseState = GardState.create({
 			config: [
 				...composerSchemaExtensions(),
 				history(),
@@ -408,6 +554,14 @@ export function WordgardComposer(props: ComposerProps) {
 				updateListener,
 			],
 		});
+
+		// Restore any persisted draft for this draft key (survives plugin reloads, page refreshes, and navigation).
+		const restored = loadSavedDraft(props.draft, baseState);
+		const state = restored
+			? baseState.update({
+					changes: { from: 0, to: baseState.doc.length, insert: restored.content },
+				}).state
+			: baseState;
 
 		const wg = Wordgard.create({ state, parent: mount });
 		editorRef.current = wg;

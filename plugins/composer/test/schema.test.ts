@@ -67,6 +67,11 @@ describe("Wordgard rich composer schema", () => {
 		// textBetween extracts exact character slices cleanly and DictatedMark is non-inclusive at end
 		assert.equal(textBetween(tr2.state.doc, 1, 6), "Hey! ");
 		assert.equal(DictatedMark.type.inclusive, false);
+
+		// Draft JSON round-trip (used for localStorage draft persistence across reloads)
+		const serialized = JSON.stringify(tr2.state.doc.toJSON());
+		const restored = tr2.state.schema.nodeFromJSON(JSON.parse(serialized));
+		assert.deepEqual(docToSendParts(restored as never), docToSendParts(tr2.state.doc));
 	});
 
 	it("computes word-level diff ranges highlighting only changed/added words even on long transcripts", () => {

@@ -1,3 +1,13 @@
+## [0.3.10]
+
+### Fixed
+
+- Implemented `handOver` + `pageHold(HandedSendHold)` in `rgbkrk.composer` so sending a first prompt from a New Session (`StartComposer`) screen delivers the message to the newly created session instead of opening a blank "Start of conversation" screen.
+
+### Added
+
+- Automatic `localStorage` draft persistence (`doc.toJSON()` / `schema.nodeFromJSON()`) per draft key in `rgbkrk.composer`, preserving rich formatting, dictated spans, and mention chips across plugin reloads, refreshes, and session switches.
+
 ## [0.3.9]
 
 ### Fixed
