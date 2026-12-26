@@ -1,3 +1,9 @@
+## [0.4.3]
+
+### Fixed
+
+- Instructed both the `rgbkrk.composer` prompt refiner and `rgbkrk.voice` polish pass never to introduce em-dashes (`—`) or en-dashes (`–`), keeping natural casual punctuation (commas, periods, parentheses).
+
 ## [0.4.2]
 
 ### Added

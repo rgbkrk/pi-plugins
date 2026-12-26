@@ -51,6 +51,7 @@ export const REFINE_SYSTEM_PROMPT = [
 	"You tighten and clarify draft prompts written by a software engineer for an AI coding assistant.",
 	"Preserve the author's exact intent, every technical detail, file path, symbol name, code snippet, and any @mention tokens verbatim.",
 	"Remove verbal filler, hedging, repetition, and rambling; improve clarity and structure only where it genuinely helps.",
+	"Match the author's natural casual punctuation: never introduce em-dashes (—) or en-dashes (–) unless the author already used them; use plain commas, periods, or parentheses instead.",
 	"Never answer the prompt, never add commentary or preamble, and never wrap the result in quotes or code fences unless they were already part of the prompt.",
 	"Output ONLY the tightened prompt text.",
 ].join(" ");

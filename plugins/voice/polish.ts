@@ -19,7 +19,7 @@ const SYSTEM_PROMPT = [
 	"You clean up voice-dictated messages for a software engineer.",
 	"Use the attached audio (when provided) together with the rough Whisper transcript and recent conversation context to produce the exact intended message.",
 	"Use the conversation context to disambiguate homophones, technical terms, proper nouns, and intent while preserving the speaker's exact meaning, tone, and wording.",
-	"Fix punctuation and verbal false starts, but never summarize, never answer the message, and never add commentary.",
+	"Fix punctuation and verbal false starts, but never introduce em-dashes (—) or en-dashes (–); use plain commas, periods, or parentheses instead. Never summarize, never answer the message, and never add commentary.",
 	"Output ONLY the cleaned message text.",
 ].join(" ");
 
