@@ -176,34 +176,32 @@
 	padding-inline-start: 1.4em;
 }
 
-/* Editable voice-dictated text span inside Wordgard: subtle tint, 100% inline editable. */
+/* Editable voice-dictated text span inside Wordgard: subtle dotted underline (light, settled, 100% inline editable). */
 .editorHost :global([data-wg-dictated]) {
-	border-radius: 4px;
-	padding-inline: 2px;
-	background: rgba(37, 99, 235, 0.08);
+	border-bottom: 1.5px dotted rgba(37, 99, 235, 0.38);
 	box-decoration-break: clone;
 	-webkit-box-decoration-break: clone;
 }
 
-/* Exact-span wobble/shimmer decoration when rolling or final polish refines a range. */
+/* Exact-span shimmer decoration when rolling or final polish refines a range. */
 .editorHost :global([data-wg-polished]) {
 	display: inline;
 	border-radius: 4px;
 	background: rgba(37, 99, 235, 0.22);
-	animation: wgPolishShimmer 680ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+	animation: wgPolishShimmer 720ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 	box-decoration-break: clone;
 	-webkit-box-decoration-break: clone;
 }
 
 @keyframes wgPolishShimmer {
 	0% {
-		background: rgba(37, 99, 235, 0.32);
+		background: rgba(37, 99, 235, 0.3);
 	}
 	45% {
-		background: rgba(37, 99, 235, 0.18);
+		background: rgba(37, 99, 235, 0.14);
 	}
 	100% {
-		background: rgba(37, 99, 235, 0.08);
+		background: transparent;
 	}
 }
 

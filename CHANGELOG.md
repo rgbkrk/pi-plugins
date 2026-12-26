@@ -1,3 +1,14 @@
+## [0.3.5]
+
+### Fixed
+
+- Fixed `doc.slice(...).textContent()` crash (in Wordgard 0.8, `doc.slice()` returns a `Token[]` array) with a clean `textBetween(doc, from, to)` helper — restoring `page-annotate`, `add-to-chat`, and file chip insertions when text is already in the composer.
+- Set `inclusive: false` on `DictatedMark` so manual typing after a dictated span immediately returns to plain unformatted text.
+
+### Changed
+
+- Replaced the solid blue background on `[data-wg-dictated]` with a subtle dotted underline while keeping the crisp 720ms `[data-wg-polished]` shimmer when rolling/final polish settles.
+
 ## [0.3.4]
 
 ### Fixed

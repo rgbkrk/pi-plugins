@@ -45,11 +45,12 @@ export type MentionLeafValue = {
 };
 
 /**
- * Editable mark for voice-dictated text: rendered with a subtle visual tint inside the composer,
- * 100% inline-editable, and serialized as `<transcript>…</transcript>` on Send.
+ * Editable mark for voice-dictated text: `inclusive: false` so typing manually after a dictated span immediately
+ * returns to normal unformatted text. Serialized as `<transcript>…</transcript>` on Send.
  */
 export const DictatedMark = Mark.define("Dictated", {
 	rank: 35,
+	inclusive: false,
 	shape: {
 		element: "span",
 		attributes: { "data-wg-dictated": "" },
@@ -176,6 +177,22 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		flashDecoration,
 		trackedSpansField,
 	];
+}
+
+/** Extracts plain text in `[from, to]` of a Wordgard document. */
+export function textBetween(doc: Plot.Doc, from: number, to: number): string {
+	if (from >= to) return "";
+	let out = "";
+	doc.iterate(from, to, (node, pos) => {
+		if (node.isText) {
+			const text = (node as Leaf<string>).param;
+			const start = Math.max(0, from - pos);
+			const end = Math.min(text.length, to - pos);
+			if (end > start) out += text.slice(start, end);
+		}
+		return undefined;
+	});
+	return out;
 }
 
 /** Whether the Wordgard document has no non-whitespace text and no mention chips. */

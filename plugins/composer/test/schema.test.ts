@@ -9,6 +9,7 @@ import {
 	docToSendParts,
 	isDocEmpty,
 	MentionLeaf,
+	textBetween,
 	trackedSpansField,
 	trackSpanEffect,
 } from "../schema.ts";
@@ -61,5 +62,9 @@ describe("Wordgard rich composer schema", () => {
 		});
 		const mapped = tr2.state.field(trackedSpansField).get("s1");
 		assert.deepEqual(mapped, { from: 18, to: 29 });
+
+		// textBetween extracts exact character slices cleanly and DictatedMark is non-inclusive at end
+		assert.equal(textBetween(tr2.state.doc, 1, 6), "Hey! ");
+		assert.equal(DictatedMark.type.inclusive, false);
 	});
 });

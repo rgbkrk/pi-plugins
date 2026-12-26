@@ -54,6 +54,7 @@ import {
 	MentionLeaf,
 	type MentionLeafValue,
 	setFlashRange,
+	textBetween,
 	trackedSpansField,
 	trackSpanEffect,
 } from "./schema.ts";
@@ -236,7 +237,7 @@ export function WordgardComposer(props: ComposerProps) {
 		const segments = typeof value === "string" ? [value] : value;
 
 		// Add a leading space if inserting directly after non-whitespace text.
-		const beforeText = from > 1 ? wg.state.doc.slice(Math.max(0, from - 1), from).textContent() : "";
+		const beforeText = from > 1 ? textBetween(wg.state.doc, Math.max(0, from - 1), from) : "";
 		if (beforeText !== "" && !/\s/.test(beforeText)) {
 			nodes.push(Leaf.text(" "));
 		}
@@ -394,7 +395,7 @@ export function WordgardComposer(props: ComposerProps) {
 				const existing = wg.state.field(trackedSpansField).get(spanId);
 				if (existing === undefined) {
 					const pos = wg.state.selection.to;
-					const beforeText = pos > 1 ? wg.state.doc.slice(Math.max(0, pos - 1), pos).textContent() : "";
+					const beforeText = pos > 1 ? textBetween(wg.state.doc, Math.max(0, pos - 1), pos) : "";
 					const prefix = beforeText !== "" && !/\s/.test(beforeText) ? " " : "";
 					const inserted = `${prefix}${clean}`;
 					const spanStart = pos + prefix.length;
@@ -425,7 +426,7 @@ export function WordgardComposer(props: ComposerProps) {
 				const existing = wg.state.field(trackedSpansField).get(spanId);
 				if (existing === undefined) {
 					const pos = wg.state.selection.to;
-					const beforeText = pos > 1 ? wg.state.doc.slice(Math.max(0, pos - 1), pos).textContent() : "";
+					const beforeText = pos > 1 ? textBetween(wg.state.doc, Math.max(0, pos - 1), pos) : "";
 					const prefix = beforeText !== "" && !/\s/.test(beforeText) ? " " : "";
 					const inserted = `${prefix}${clean}`;
 					const spanStart = pos + prefix.length;

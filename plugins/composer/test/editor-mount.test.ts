@@ -10,6 +10,7 @@ import {
 	DictatedMark,
 	docToSendParts,
 	isDocEmpty,
+	MentionLeaf,
 	setFlashRange,
 	trackedSpansField,
 	trackSpanEffect,
@@ -118,6 +119,26 @@ describe("Wordgard editor mount in DOM", () => {
 				assert.deepEqual(parts, ["<transcript>polished text</transcript>"]);
 				assert.ok(mount.querySelector("[data-wg-dictated]"), "expected rendered [data-wg-dictated] span");
 				assert.ok(mount.querySelector("[data-wg-polished]"), "expected rendered [data-wg-polished] shimmer span");
+
+				// Insert a MentionLeaf chip and flush to DOM (proves mention/file/annotation chips render cleanly!)
+				const end = wg.state.doc.length - 1;
+				wg.dispatch({
+					changes: {
+						from: end,
+						to: end,
+						insert: [
+							Leaf.text(" "),
+							MentionLeaf.of({
+								id: "chip-1",
+								type: "rgbkrk.page-annotate.notes" as never,
+								subject: { items: [], summary: "" },
+								label: "1 page annotation",
+							}),
+						],
+					},
+				});
+				wg.flush();
+				assert.ok(mount.querySelector("[data-wg-mention]"), "expected rendered [data-wg-mention] chip");
 			} finally {
 				wg.dom.remove();
 			}
