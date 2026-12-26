@@ -1,3 +1,9 @@
+## [0.3.17]
+
+### Fixed
+
+- Replaced ProseMirror-style `pos.plot(d)` / `pos.start(d)` / `pos.end(d)` calls with Wordgard's actual `pos.parentAt(d)` (`{ node, pos }`) API in `schema.ts` and `web.tsx`, plus `hasLineBreakBetween` for `LineBreak` leaves — fixing `ArrowDown` exiting a `CodeBlock` and ```` ```lang ```` + `Enter`/`Shift+Enter`/`Space` fence conversion.
+
 ## [0.3.16]
 
 ### Fixed

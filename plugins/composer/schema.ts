@@ -330,11 +330,13 @@ const markdownInputRules: readonly InputRule[] = [
 		apply: (state, match) => {
 			const full = match[0]!;
 			const resolved = state.doc.resolve(full.from.pos);
-			if (resolved.depth < 1 || resolved.plot(resolved.depth).type !== Paragraph.type) return null;
+			if (resolved.depth < 1) return null;
+			const enclosing = resolved.parentAt(resolved.depth);
+			if (enclosing.node.type !== Paragraph.type) return null;
 			const lang = match[1]?.text.trim() ?? "";
 			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
-			const start = resolved.start(resolved.depth) - 1;
-			const end = resolved.end(resolved.depth) + 1;
+			const start = enclosing.pos;
+			const end = enclosing.pos + enclosing.node.length;
 			const atDocEnd = end >= state.doc.length;
 			const inserted = atDocEnd
 				? [CodeBlock.withMarks(blockMarks).create([]), Paragraph.create([])]
@@ -385,6 +387,30 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		flashDecoration,
 		trackedSpansField,
 	];
+}
+
+/** Whether `[from, to]` in `doc` contains a newline character or a `LineBreak` leaf. */
+export function hasLineBreakBetween(doc: Plot.Doc, from: number, to: number): boolean {
+	if (from >= to) return false;
+	let found = false;
+	doc.iterate(from, to, (node, pos) => {
+		if (found) return false;
+		if (node.type === LineBreak.type) {
+			found = true;
+			return false;
+		}
+		if (node.isText) {
+			const text = (node as Leaf<string>).param;
+			const start = Math.max(0, from - pos);
+			const end = Math.min(text.length, to - pos);
+			if (end > start && text.slice(start, end).includes("\n")) {
+				found = true;
+				return false;
+			}
+		}
+		return undefined;
+	});
+	return found;
 }
 
 /** Extracts plain text in `[from, to]` of a Wordgard document. */

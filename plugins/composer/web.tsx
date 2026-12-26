@@ -58,6 +58,7 @@ import {
 	DictatedMark,
 	diffChangedRanges,
 	docToSendParts,
+	hasLineBreakBetween,
 	isDocEmpty,
 	MentionLeaf,
 	type MentionLeafValue,
@@ -521,16 +522,15 @@ export function WordgardComposer(props: ComposerProps) {
 			if (!sel.empty) return false;
 			const resolved = wg.state.doc.resolve(sel.head);
 			if (resolved.depth < 1) return false;
-			const parent = resolved.plot(resolved.depth);
-			if (parent.type !== Paragraph.type) return false;
-			const text = parent.textContent();
+			const enclosing = resolved.parentAt(resolved.depth);
+			if (enclosing.node.type !== Paragraph.type) return false;
+			const text = enclosing.node.textContent();
 			const m = /^```([a-zA-Z0-9_+-]*)$/.exec(text);
 			if (!m) return false;
 			const lang = m[1] ?? "";
 			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
-			const start = resolved.start(resolved.depth) - 1;
-			const end = resolved.end(resolved.depth) + 1;
-			// Always ensure a reachable Paragraph exists after the CodeBlock when it's at the end of the doc.
+			const start = enclosing.pos;
+			const end = enclosing.pos + enclosing.node.length;
 			const atDocEnd = end >= wg.state.doc.length;
 			const inserted = atDocEnd
 				? [CodeBlock.withMarks(blockMarks).create([]), Paragraph.create([])]
@@ -542,32 +542,40 @@ export function WordgardComposer(props: ComposerProps) {
 			return true;
 		};
 
+		/** Finds an enclosing `CodeBlock` around `pos` via Wordgard's `Pos.parentAt(d)`. */
+		const enclosingCodeBlock = (doc: Plot.Doc, head: number): { readonly node: Plot; readonly pos: number } | null => {
+			const resolved = doc.resolve(head);
+			for (let d = resolved.depth; d > 0; d -= 1) {
+				const p = resolved.parentAt(d);
+				if (p.node.type === CodeBlock.type) return { node: p.node, pos: p.pos };
+			}
+			return null;
+		};
+
 		const sendEnter = KeyBinding.of({
 			key: "Enter",
 			run: (wg) => {
 				if (maybeConvertFence(wg)) return true;
-				// Inside a CodeBlock, let Enter insert a newline (or exit on trailing ```) instead of sending.
-				const pos = wg.state.doc.resolve(wg.state.selection.head);
-				for (let d = pos.depth; d > 0; d -= 1) {
-					if (pos.plot(d).type === CodeBlock.type) {
-						const block = pos.plot(d);
-						const text = block.textContent();
-						if (text.endsWith("\n```") || text === "```") {
-							// Strip trailing ``` and create a fresh Paragraph below the CodeBlock.
-							const trimLen = text === "```" ? 3 : 4;
-							const blockEnd = pos.end(d);
-							const afterBlock = blockEnd + 1;
-							wg.dispatch({
-								changes: [
-									{ from: blockEnd - trimLen, to: blockEnd, insert: [] },
-									{ from: afterBlock, to: afterBlock, insert: [Paragraph.create([])] },
-								],
-								selection: GardSelection.Text.create({ anchor: afterBlock - trimLen + 1 }),
-							});
-							return true;
-						}
-						return false;
+				const cb = enclosingCodeBlock(wg.state.doc, wg.state.selection.head);
+				if (cb !== null) {
+					const text = cb.node.textContent();
+					if (text.endsWith("\n```") || text === "```") {
+						const trimLen = text === "```" ? 3 : 4;
+						const innerEnd = cb.pos + cb.node.length - 1;
+						const afterBlock = cb.pos + cb.node.length;
+						const needPara = afterBlock >= wg.state.doc.length;
+						wg.dispatch({
+							changes: needPara
+								? [
+										{ from: innerEnd - trimLen, to: innerEnd, insert: [] },
+										{ from: afterBlock, to: afterBlock, insert: [Paragraph.create([])] },
+									]
+								: [{ from: innerEnd - trimLen, to: innerEnd, insert: [] }],
+							selection: GardSelection.Text.create({ anchor: afterBlock - trimLen + 1 }),
+						});
+						return true;
 					}
+					return false;
 				}
 				submit("steer");
 				return true;
@@ -577,16 +585,15 @@ export function WordgardComposer(props: ComposerProps) {
 			key: "Shift-Enter",
 			run: (wg) => maybeConvertFence(wg),
 		});
-		// Pressing ArrowDown at the last line of a trailing CodeBlock (or on a trailing gap cursor) creates a real
+		// Pressing ArrowDown at the last line of a CodeBlock (or on a trailing gap cursor) jumps cleanly into a real
 		// editable Paragraph below it instead of stranding the cursor on Wordgard's horizontal gap cursor.
 		const arrowDownExitCode = KeyBinding.of({
 			key: "ArrowDown",
 			run: (wg) => {
 				const sel = wg.state.selection;
 				if (!sel.empty) return false;
-				const pos = wg.state.doc.resolve(sel.head);
-				// Already on a gap cursor at the end of the doc: insert a Paragraph right here and focus it.
-				if (pos.depth === 0 && sel.head >= wg.state.doc.length) {
+				const resolved = wg.state.doc.resolve(sel.head);
+				if (resolved.depth === 0 && sel.head >= wg.state.doc.length) {
 					const at = wg.state.doc.length;
 					wg.dispatch({
 						changes: { from: at, to: at, insert: [Paragraph.create([])] },
@@ -594,28 +601,22 @@ export function WordgardComposer(props: ComposerProps) {
 					});
 					return true;
 				}
-				for (let d = pos.depth; d > 0; d -= 1) {
-					if (pos.plot(d).type === CodeBlock.type) {
-						const blockEnd = pos.end(d);
-						const restOfBlock = textBetween(wg.state.doc, sel.head, blockEnd);
-						// Only intercept when already on the last line of the CodeBlock.
-						if (restOfBlock.includes("\n")) return false;
-						const afterBlock = blockEnd + 1;
-						if (afterBlock >= wg.state.doc.length) {
-							wg.dispatch({
-								changes: { from: afterBlock, to: afterBlock, insert: [Paragraph.create([])] },
-								selection: GardSelection.Text.create({ anchor: afterBlock + 1 }),
-							});
-							return true;
-						}
-						// Next block already exists (e.g. our trailing Paragraph): jump cleanly into its start.
-						wg.dispatch({
-							selection: GardSelection.Text.create({ anchor: afterBlock + 1 }),
-						});
-						return true;
-					}
+				const cb = enclosingCodeBlock(wg.state.doc, sel.head);
+				if (cb === null) return false;
+				const innerEnd = cb.pos + cb.node.length - 1;
+				if (hasLineBreakBetween(wg.state.doc, sel.head, innerEnd)) return false;
+				const afterBlock = cb.pos + cb.node.length;
+				if (afterBlock >= wg.state.doc.length) {
+					wg.dispatch({
+						changes: { from: afterBlock, to: afterBlock, insert: [Paragraph.create([])] },
+						selection: GardSelection.Text.create({ anchor: afterBlock + 1 }),
+					});
+					return true;
 				}
-				return false;
+				wg.dispatch({
+					selection: GardSelection.Text.create({ anchor: afterBlock + 1 }),
+				});
+				return true;
 			},
 		});
 		const modEnterSend = KeyBinding.of({
