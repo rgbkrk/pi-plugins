@@ -86,21 +86,26 @@ export const MentionLeaf = Leaf.Type.define<MentionLeafValue>("MentionChip", {
 	},
 });
 
-/** Effect to highlight/wobble an exact polished range `[from, to]` (or `null` to clear). */
-export const setFlashRange = Transaction.Effect.define<{ readonly from: number; readonly to: number } | null>();
+export type TextRange = { readonly from: number; readonly to: number };
 
-/** State field holding the active polish shimmer range, mapped through concurrent user edits. */
-export const flashRangeField = GardState.Field.define<{ readonly from: number; readonly to: number } | null>({
-	create: () => null,
+/** Effect to highlight/wobble one or more exact changed ranges `[from, to]` (or `[]` to clear). */
+export const setFlashRanges = Transaction.Effect.define<readonly TextRange[]>();
+
+/** State field holding active polish diff highlight ranges, mapped through concurrent user edits. */
+export const flashRangesField = GardState.Field.define<readonly TextRange[]>({
+	create: () => [],
 	update(value, tr) {
 		let next = value;
-		if (next !== null && !tr.changes.empty) {
-			const from = tr.changes.mapPos(next.from, 1);
-			const to = tr.changes.mapPos(next.to, -1);
-			next = from < to ? { from, to } : null;
+		if (next.length > 0 && !tr.changes.empty) {
+			next = next
+				.map((r) => ({
+					from: tr.changes.mapPos(r.from, 1),
+					to: tr.changes.mapPos(r.to, -1),
+				}))
+				.filter((r) => r.from < r.to);
 		}
 		for (const effect of tr.effects) {
-			if (effect.is(setFlashRange)) {
+			if (effect.is(setFlashRanges)) {
 				next = effect.value;
 			}
 		}
@@ -108,24 +113,107 @@ export const flashRangeField = GardState.Field.define<{ readonly from: number; r
 	},
 });
 
-/** Decoration source that wraps the active flash range in `<span data-wg-polished="">`. */
+/** Decoration source that wraps each changed polish range in `<span data-wg-polished="">`. */
 export const flashDecoration = Decoration.Range.source.of((state) => {
-	const range = state.field(flashRangeField);
-	if (range === null || range.from >= range.to) return Decoration.Range.none;
+	const ranges = state.field(flashRangesField);
+	if (ranges.length === 0) return Decoration.Range.none;
 	const docLen = state.doc.length;
-	const from = Math.max(0, Math.min(docLen, range.from));
-	const to = Math.max(from, Math.min(docLen, range.to));
-	if (from >= to) return Decoration.Range.none;
-	return Decoration.Range.set([
-		[
-			Decoration.Range.wrapper("span", {
-				attributes: { "data-wg-polished": "" },
-			}),
-			from,
-			to,
-		],
-	]);
+	const entries: [Decoration.Range, number, number][] = [];
+	for (const r of ranges) {
+		const from = Math.max(0, Math.min(docLen, r.from));
+		const to = Math.max(from, Math.min(docLen, r.to));
+		if (from < to) {
+			entries.push([
+				Decoration.Range.wrapper("span", {
+					attributes: { "data-wg-polished": "" },
+				}),
+				from,
+				to,
+			]);
+		}
+	}
+	return entries.length === 0 ? Decoration.Range.none : Decoration.Range.set(entries);
 });
+
+type WordToken = { readonly text: string; readonly start: number; readonly end: number };
+
+function tokenizeWords(text: string): WordToken[] {
+	const tokens: WordToken[] = [];
+	const re = /(\s+|[^\s]+)/g;
+	let match: RegExpExecArray | null = re.exec(text);
+	while (match !== null) {
+		tokens.push({ text: match[0], start: match.index, end: match.index + match[0].length });
+		match = re.exec(text);
+	}
+	return tokens;
+}
+
+/**
+ * Computes word-level diff ranges in `newText` (offset by `baseOffset`) for words that were added or changed
+ * compared to `oldText`, merging adjacent changed tokens into clean spans for git-diff style polish highlights.
+ */
+export function diffChangedRanges(oldText: string, newText: string, baseOffset: number): TextRange[] {
+	if (oldText === newText || newText === "") return [];
+	const a = tokenizeWords(oldText);
+	const b = tokenizeWords(newText);
+	// Guard against huge O(n*m) tables on very long multi-minute transcripts: fall back to whole-span highlight.
+	if (a.length * b.length > 160_000) {
+		return [{ from: baseOffset, to: baseOffset + newText.length }];
+	}
+
+	const m = a.length;
+	const n = b.length;
+	const dp = new Uint16Array((m + 1) * (n + 1));
+	for (let i = m - 1; i >= 0; i -= 1) {
+		for (let j = n - 1; j >= 0; j -= 1) {
+			if (a[i]!.text === b[j]!.text) {
+				dp[i * (n + 1) + j] = dp[(i + 1) * (n + 1) + (j + 1)]! + 1;
+			} else {
+				const down = dp[(i + 1) * (n + 1) + j]!;
+				const right = dp[i * (n + 1) + (j + 1)]!;
+				dp[i * (n + 1) + j] = down >= right ? down : right;
+			}
+		}
+	}
+
+	const changed: boolean[] = new Array(n).fill(true);
+	let i = 0;
+	let j = 0;
+	while (i < m && j < n) {
+		if (a[i]!.text === b[j]!.text) {
+			changed[j] = false;
+			i += 1;
+			j += 1;
+		} else if (dp[(i + 1) * (n + 1) + j]! >= dp[i * (n + 1) + (j + 1)]!) {
+			i += 1;
+		} else {
+			j += 1;
+		}
+	}
+
+	// Merge contiguous changed non-whitespace tokens (bridging single spaces between two changed words).
+	const ranges: TextRange[] = [];
+	let curStart = -1;
+	let curEnd = -1;
+	for (let k = 0; k < n; k += 1) {
+		const tok = b[k]!;
+		const isSpace = /^\s+$/.test(tok.text);
+		const mark = changed[k] && !isSpace;
+		const bridgeSpace = isSpace && curStart !== -1 && k + 1 < n && changed[k + 1] && !/^\s+$/.test(b[k + 1]!.text);
+		if (mark || bridgeSpace) {
+			if (curStart === -1) curStart = tok.start;
+			curEnd = tok.end;
+		} else if (curStart !== -1) {
+			ranges.push({ from: baseOffset + curStart, to: baseOffset + curEnd });
+			curStart = -1;
+			curEnd = -1;
+		}
+	}
+	if (curStart !== -1) {
+		ranges.push({ from: baseOffset + curStart, to: baseOffset + curEnd });
+	}
+	return ranges;
+}
 
 /** Effect to register, update, or remove a tracked dictation span `{ id, from, to }` in the Wordgard state. */
 export const trackSpanEffect = Transaction.Effect.define<
@@ -186,7 +274,7 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		blockquote(),
 		GardState.schemaElement.of(DictatedMark),
 		GardState.schemaElement.of(MentionLeaf),
-		flashRangeField,
+		flashRangesField,
 		flashDecoration,
 		trackedSpansField,
 	];

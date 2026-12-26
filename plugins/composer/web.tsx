@@ -50,11 +50,13 @@ import { messages } from "./messages.ts";
 import {
 	composerSchemaExtensions,
 	DictatedMark,
+	diffChangedRanges,
 	docToSendParts,
 	isDocEmpty,
 	MentionLeaf,
 	type MentionLeafValue,
-	setFlashRange,
+	setFlashRanges,
+	type TextRange,
 	textBetween,
 	trackedSpansField,
 	trackSpanEffect,
@@ -195,7 +197,7 @@ export function WordgardComposer(props: ComposerProps) {
 		wg.dispatch({
 			changes: { from: 0, to: wg.state.doc.length, insert: emptyDoc.content },
 			selection: GardSelection.Text.create({ anchor: 1 }),
-			effects: [setFlashRange.of(null), trackSpanEffect.of({ kind: "clearAll" })],
+			effects: [setFlashRanges.of([]), trackSpanEffect.of({ kind: "clearAll" })],
 		});
 		setEmpty(true);
 	}, []);
@@ -279,6 +281,31 @@ export function WordgardComposer(props: ComposerProps) {
 			changes: { from, to, insert: nodes },
 			selection: GardSelection.Text.create({ anchor: from + nodes.reduce((n, el) => n + el.length, 0) }),
 		});
+	}, []);
+
+	/** Uploads a single file via Pi Roam's `attach` part and returns its `{ machine, path }` without inserting a chip. */
+	const uploadFile = useCallback(async (file: File): Promise<{ readonly machine: string; readonly path: string } | undefined> => {
+		const attacher = latestRef.current.attachFn;
+		if (!attacher) return undefined;
+		setUploading((n) => n + 1);
+		const controller = new AbortController();
+		try {
+			const ans = await attacher.upload(file, () => {}, controller.signal);
+			if (ans.kind === "landed") {
+				const sub = ans.mention.subject as { machine?: string; path?: string } | undefined;
+				if (typeof sub?.machine === "string" && typeof sub?.path === "string") {
+					return { machine: sub.machine, path: sub.path };
+				}
+			} else if (ans.kind === "failed") {
+				setError(typeof ans.why === "string" ? ans.why : "Upload failed");
+			}
+			return undefined;
+		} catch (err) {
+			setError(err instanceof Error ? err.message : "Upload failed");
+			return undefined;
+		} finally {
+			setUploading((n) => Math.max(0, n - 1));
+		}
 	}, []);
 
 	/** Uploads `files` via the active Pi Roam `attach` part (`Attach.upload`) and inserts their mention chips. */
@@ -398,17 +425,17 @@ export function WordgardComposer(props: ComposerProps) {
 	}, []);
 
 	// Register the Wordgard Rich Composer bridge so `rgbkrk.voice` and `rgbkrk.page-annotate` can perform
-	// atomic range splices, polish shimmer decorations, and file attachments directly.
+	// atomic range splices, git-diff word polish flashes, and unified screenshot+notes uploads directly.
 	useEffect(() => {
-		const triggerFlash = (from: number, to: number) => {
+		const triggerFlash = (ranges: readonly TextRange[]) => {
 			const wg = editorRef.current;
-			if (wg === null || from >= to) return;
-			wg.dispatch({ effects: [setFlashRange.of({ from, to })] });
+			if (wg === null || ranges.length === 0) return;
+			wg.dispatch({ effects: [setFlashRanges.of(ranges)] });
 			if (flashTimerRef.current !== null) window.clearTimeout(flashTimerRef.current);
 			flashTimerRef.current = window.setTimeout(() => {
 				flashTimerRef.current = null;
-				editorRef.current?.dispatch({ effects: [setFlashRange.of(null)] });
-			}, 720);
+				editorRef.current?.dispatch({ effects: [setFlashRanges.of([])] });
+			}, 1_150);
 		};
 
 		const handle: RichComposerHandle = {
@@ -461,18 +488,20 @@ export function WordgardComposer(props: ComposerProps) {
 						selection: GardSelection.Text.create({ anchor: spanEnd }),
 						effects: [trackSpanEffect.of({ kind: "set", id: spanId, from: spanStart, to: spanEnd })],
 					});
-					if (options?.flash) triggerFlash(spanStart, spanEnd);
+					if (options?.flash) triggerFlash([{ from: spanStart, to: spanEnd }]);
 					return true;
 				}
 				const from = Math.max(0, Math.min(wg.state.doc.length, existing.from));
 				const to = Math.max(from, Math.min(wg.state.doc.length, existing.to));
+				const oldText = textBetween(wg.state.doc, from, to);
 				const newEnd = from + clean.length;
+				const changedRanges = options?.flash ? diffChangedRanges(oldText, clean, from) : [];
 				// Atomic range splice: replaces ONLY [from, to] without hijacking the user's cursor if they're typing elsewhere.
 				wg.dispatch({
 					changes: { from, to, insert: [Leaf.text(clean, marks)] },
 					effects: [trackSpanEffect.of({ kind: "set", id: spanId, from, to: newEnd })],
 				});
-				if (options?.flash) triggerFlash(from, newEnd);
+				if (changedRanges.length > 0) triggerFlash(changedRanges);
 				return true;
 			},
 			finishSpan: (spanId) => {
@@ -489,12 +518,16 @@ export function WordgardComposer(props: ComposerProps) {
 				return wg === null ? true : isDocEmpty(wg.state.doc);
 			},
 			attachFiles,
+			uploadFile,
+			registerPreviewUrl: (chipId, url) => {
+				previewUrlsRef.current.set(chipId, url);
+			},
 			focus: () => {
 				editorRef.current?.focus();
 			},
 		};
 		return registerRichComposer(props.where, handle);
-	}, [props.where, attachFiles]);
+	}, [props.where, attachFiles, uploadFile]);
 
 	// Implement Pi Roam's `ComposerHandle` ref so `AttachDrop`, `Quote`, and `SessionComposer` work seamlessly.
 	useImperativeHandle(
@@ -731,7 +764,34 @@ export function WordgardComposer(props: ComposerProps) {
 								data-wg-chip-preview=""
 								style={{ top: hoveredChip.top, left: hoveredChip.left }}
 							>
-								{hoveredChip.imageUrl !== undefined ? (
+								{hoveredChip.chip.type === "rgbkrk.page-annotate.notes" ? (
+									(() => {
+										const sub = hoveredChip.chip.subject as {
+											items?: Array<{ number?: number; note?: string }>;
+										};
+										const items = sub.items ?? [];
+										return (
+											<>
+												{hoveredChip.imageUrl !== undefined ? (
+													<img
+														alt={hoveredChip.chip.label}
+														className={styles.hoverImage}
+														src={hoveredChip.imageUrl}
+													/>
+												) : null}
+												{items.length > 0 ? (
+													<ul className={styles.hoverList}>
+														{items.slice(0, 6).map((item, idx) => (
+															<li key={item.number ?? idx}>
+																<strong>{item.number ?? idx + 1}.</strong> {item.note || "(no comment)"}
+															</li>
+														))}
+													</ul>
+												) : null}
+											</>
+										);
+									})()
+								) : hoveredChip.imageUrl !== undefined ? (
 									<>
 										<img alt={hoveredChip.chip.label} className={styles.hoverImage} src={hoveredChip.imageUrl} />
 										<span className={styles.hoverCaption}>{hoveredChip.chip.label}</span>

@@ -20,6 +20,10 @@ export type RichComposerHandle = {
 	readonly isEmpty: () => boolean;
 	/** Uploads `files` via Pi Roam's `attach` parts and inserts their mention chips at the caret. */
 	readonly attachFiles: (files: readonly File[]) => void;
+	/** Uploads a single file via Pi Roam's `attach` parts and returns its `{ machine, path }` without inserting a chip. */
+	readonly uploadFile: (file: File) => Promise<{ readonly machine: string; readonly path: string } | undefined>;
+	/** Registers a local preview object URL for a chip `id` (e.g. a unified Page Annotate chip's screenshot). */
+	readonly registerPreviewUrl: (chipId: string, url: string) => void;
 	/** Focuses the Wordgard editor. */
 	readonly focus: () => void;
 };

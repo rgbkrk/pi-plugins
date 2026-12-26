@@ -11,7 +11,7 @@ import {
 	docToSendParts,
 	isDocEmpty,
 	MentionLeaf,
-	setFlashRange,
+	setFlashRanges,
 	trackedSpansField,
 	trackSpanEffect,
 } from "../schema.ts";
@@ -110,7 +110,7 @@ describe("Wordgard editor mount in DOM", () => {
 					changes: { from: span.from, to: span.to, insert: [Leaf.text("polished text", marks)] },
 					effects: [
 						trackSpanEffect.of({ kind: "set", id: "s1", from: span.from, to: span.from + 13 }),
-						setFlashRange.of({ from: span.from, to: span.from + 13 }),
+						setFlashRanges.of([{ from: span.from, to: span.from + 8 }]),
 					],
 				});
 				wg.flush();

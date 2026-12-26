@@ -1,6 +1,6 @@
 // The Page Annotate plugin's shared contract: structured UI annotation mention type and formatters.
 
-import { arr, num, obj, oneOf, type Static, str } from "@earendil-works/pi-roam/v1";
+import { arr, num, obj, oneOf, opt, type Static, str } from "@earendil-works/pi-roam/v1";
 import { defineMentionType } from "@earendil-works/pi-roam/v1/mentions";
 import { pageAnnotatePlugin } from "./plugin.ts";
 
@@ -17,10 +17,17 @@ export const PageAnnotationItem = obj({
 });
 export type PageAnnotationItem = Static<typeof PageAnnotationItem>;
 
-/** Structured notes accompanying an annotated in-app screenshot. */
+/** Reference to the uploaded annotated screenshot paired with these notes. */
+export const PageAnnotationScreenshot = obj({
+	machine: str(),
+	path: str(),
+});
+
+/** Structured notes (and optional paired annotated screenshot) captured on the page. */
 export const PageAnnotationsSubject = obj({
 	items: arr(PageAnnotationItem),
 	summary: str({ max: 1_000 }),
+	screenshot: opt(PageAnnotationScreenshot),
 });
 export type PageAnnotationsSubject = Static<typeof PageAnnotationsSubject>;
 

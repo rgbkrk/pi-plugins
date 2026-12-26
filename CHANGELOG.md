@@ -1,3 +1,10 @@
+## [0.3.8]
+
+### Added
+
+- **Word-level git-diff polish flash:** `diffChangedRanges` computes an LCS word diff between rough Whisper text and polished text so only the changed/added words flash in a soft green diff wash (`1.1s`) inside the Wordgard composer (tested in `plugins/composer/test/schema.test.ts`).
+- **Unified Page Annotate chip:** `rgbkrk.page-annotate` now uploads the annotated screenshot silently via `rich.uploadFile` and bundles `{ machine, path }` right into `PageAnnotationsSubject`, producing **one** chip in the composer whose hover card previews both the annotated screenshot thumbnail and numbered notes together, and whose worker expander delivers both the image and callouts in a single `<mention>` block.
+
 ## [0.3.7]
 
 ### Added

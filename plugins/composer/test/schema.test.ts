@@ -6,6 +6,7 @@ import { Strong } from "wordgard/types";
 import {
 	composerSchemaExtensions,
 	DictatedMark,
+	diffChangedRanges,
 	docToSendParts,
 	isDocEmpty,
 	MentionLeaf,
@@ -66,5 +67,14 @@ describe("Wordgard rich composer schema", () => {
 		// textBetween extracts exact character slices cleanly and DictatedMark is non-inclusive at end
 		assert.equal(textBetween(tr2.state.doc, 1, 6), "Hey! ");
 		assert.equal(DictatedMark.type.inclusive, false);
+	});
+
+	it("computes word-level diff ranges highlighting only changed/added words", () => {
+		const oldText = "I work on interact using auto merge today";
+		const newText = "I work on nteract using Automerge today";
+		const ranges = diffChangedRanges(oldText, newText, 10);
+		const slices = ranges.map((r) => newText.slice(r.from - 10, r.to - 10));
+		assert.deepEqual(slices, ["nteract", "Automerge"]);
+		assert.deepEqual(diffChangedRanges(newText, newText, 10), []);
 	});
 });

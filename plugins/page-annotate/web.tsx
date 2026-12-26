@@ -199,11 +199,39 @@ export function AnnotatePageButton({ where, insert }: ComposerButtonProps) {
 				? createPortal(
 						<AnnotationOverlay
 							onClose={() => setOpen(false)}
-							onComplete={(file, items) => {
+							onComplete={async (file, items) => {
+								const rich = getRichComposer(where);
+								if (rich !== undefined) {
+									// Unified single chip: upload screenshot without emitting a second file chip,
+									// bundle `{ machine, path }` right into PageAnnotationsSubject, and bind the local preview URL.
+									const uploaded = file !== null ? await rich.uploadFile(file) : undefined;
+									if (items.length > 0 || uploaded !== undefined) {
+										const chipId = crypto.randomUUID();
+										if (file !== null) {
+											try {
+												rich.registerPreviewUrl(chipId, URL.createObjectURL(file));
+											} catch {
+												// Ignore preview URL errors.
+											}
+										}
+										const chip: MentionChip = {
+											kind: "mention",
+											id: chipId,
+											type: PageAnnotationsMention.name,
+											subject: {
+												items,
+												summary: "",
+												...(uploaded !== undefined ? { screenshot: uploaded } : {}),
+											},
+											label: formatPageAnnotationsLabel(items),
+										};
+										insert([chip]);
+									}
+									setOpen(false);
+									return;
+								}
 								if (file !== null) {
-									const rich = getRichComposer(where);
-									if (rich !== undefined) rich.attachFiles([file]);
-									else elanorActions?.attach([file]);
+									elanorActions?.attach([file]);
 								}
 								if (items.length > 0) {
 									const chip: MentionChip = {
@@ -247,7 +275,7 @@ function AnnotationOverlay({
 	onComplete,
 }: {
 	readonly onClose: () => void;
-	readonly onComplete: (file: File | null, items: readonly PageAnnotationItem[]) => void;
+	readonly onComplete: (file: File | null, items: readonly PageAnnotationItem[]) => void | Promise<void>;
 }) {
 	const { t } = useMessages(messages);
 	const [tool, setTool] = useState<ToolKind>("box");
@@ -462,9 +490,9 @@ function AnnotationOverlay({
 		}));
 		try {
 			const file = await captureAnnotatedScreenshot(document, finalList, crop);
-			onComplete(file, items);
+			await onComplete(file, items);
 		} catch {
-			onComplete(null, items);
+			await onComplete(null, items);
 		} finally {
 			setCapturing(false);
 		}
