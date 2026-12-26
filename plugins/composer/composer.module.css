@@ -234,6 +234,31 @@
 	-webkit-box-decoration-break: clone;
 }
 
+/* Live animated shimmer glow over the exact text range while ⌘⇧R / ✨ tightening is in flight. */
+.editorHost :global([data-wg-refining]) {
+	display: inline;
+	border-radius: 4px;
+	background: linear-gradient(
+		90deg,
+		rgba(59, 130, 246, 0.12) 0%,
+		rgba(139, 92, 246, 0.28) 50%,
+		rgba(59, 130, 246, 0.12) 100%
+	);
+	background-size: 200% 100%;
+	animation: wgRefineSweep 1.25s ease-in-out infinite;
+	box-decoration-break: clone;
+	-webkit-box-decoration-break: clone;
+}
+
+@keyframes wgRefineSweep {
+	0% {
+		background-position: 200% 0;
+	}
+	100% {
+		background-position: -200% 0;
+	}
+}
+
 /* Git-diff style soft green flash on the exact words changed/added by a rolling or final polish sweep. */
 .editorHost :global([data-wg-polished]) {
 	display: inline;

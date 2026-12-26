@@ -71,6 +71,7 @@ import {
 	MentionLeaf,
 	type MentionLeafValue,
 	setFlashRanges,
+	setPendingRefineRange,
 	type TextRange,
 	textBetween,
 	trackedSpansField,
@@ -641,6 +642,7 @@ export function WordgardComposer(props: ComposerProps) {
 
 		setRefining(true);
 		setError(null);
+		wg.dispatch({ effects: [setPendingRefineRange.of({ from: targetFrom, to: targetTo })] });
 		try {
 			const recentContext = readRecentConversationContext(panelRef.current);
 			const res = await curAction.overlap((ctx) =>
@@ -671,6 +673,7 @@ export function WordgardComposer(props: ComposerProps) {
 				curWg.dispatch({
 					changes: { from: targetFrom, to: targetTo, insert: [Leaf.text(refined)] },
 					selection: GardSelection.Text.create({ anchor: targetFrom + refined.length }),
+					effects: [setPendingRefineRange.of(null)],
 				});
 				if (changedRanges.length > 0) flashRanges(changedRanges);
 			} else {
@@ -678,11 +681,13 @@ export function WordgardComposer(props: ComposerProps) {
 				curWg.dispatch({
 					changes: { from: 0, to: curWg.state.doc.length, insert: nodes },
 					selection: GardSelection.Text.create({ anchor: Math.max(1, curWg.state.doc.length - 1) }),
+					effects: [setPendingRefineRange.of(null)],
 				});
 				flashRanges([{ from: 1, to: Math.min(1 + paragraphs[0]!.length, curWg.state.doc.length - 1) }]);
 			}
 			curWg.focus();
 		} finally {
+			editorRef.current?.dispatch({ effects: [setPendingRefineRange.of(null)] });
 			setRefining(false);
 		}
 	}, [flashRanges]);

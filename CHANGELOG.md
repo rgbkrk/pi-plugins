@@ -1,3 +1,9 @@
+## [0.4.2]
+
+### Added
+
+- Animated blue-violet shimmer glow (`[data-wg-refining]`) directly over the exact text range being tightened while `⌘⇧R` / ✨ is in flight, transitioning straight into the green word-diff flash once the refined text lands.
+
 ## [0.4.1]
 
 ### Fixed

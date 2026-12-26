@@ -248,6 +248,47 @@ export function diffChangedRanges(oldText: string, newText: string, baseOffset: 
 	return ranges;
 }
 
+/** Effect to mark the exact text range currently being tightened by ⌘⇧R / ✨ (or `null` when done). */
+export const setPendingRefineRange = Transaction.Effect.define<TextRange | null>();
+
+/** State field holding the in-flight refine range, mapped through concurrent edits. */
+export const pendingRefineField = GardState.Field.define<TextRange | null>({
+	create: () => null,
+	update(value, tr) {
+		let next = value;
+		if (next !== null && !tr.changes.empty) {
+			const from = tr.changes.mapPos(next.from, 1);
+			const to = tr.changes.mapPos(next.to, -1);
+			next = from < to ? { from, to } : null;
+		}
+		for (const effect of tr.effects) {
+			if (effect.is(setPendingRefineRange)) {
+				next = effect.value;
+			}
+		}
+		return next;
+	},
+});
+
+/** Decoration source that wraps the in-flight refine range in `<span data-wg-refining="">`. */
+export const pendingRefineDecoration = Decoration.Range.source.of((state) => {
+	const r = state.field(pendingRefineField);
+	if (r === null) return Decoration.Range.none;
+	const docLen = state.doc.length;
+	const from = Math.max(0, Math.min(docLen, r.from));
+	const to = Math.max(from, Math.min(docLen, r.to));
+	if (from >= to) return Decoration.Range.none;
+	return Decoration.Range.set([
+		[
+			Decoration.Range.wrapper("span", {
+				attributes: { "data-wg-refining": "" },
+			}),
+			from,
+			to,
+		],
+	]);
+});
+
 /** Effect to register, update, or remove a tracked dictation span `{ id, from, to }` in the Wordgard state. */
 export const trackSpanEffect = Transaction.Effect.define<
 	| { readonly kind: "set"; readonly id: string; readonly from: number; readonly to: number }
@@ -385,6 +426,8 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		GardState.schemaElement.of(MentionLeaf),
 		flashRangesField,
 		flashDecoration,
+		pendingRefineField,
+		pendingRefineDecoration,
 		trackedSpansField,
 	];
 }
