@@ -324,11 +324,27 @@ const markdownInputRules: readonly InputRule[] = [
 	markInputRule(/(?<!`)`([^`\n]+)`$/, Code),
 	// *italic* (negative lookbehind so ** doesn't fire italic first)
 	markInputRule(/(?<!\*)\*([^*\s](?:[^*]*[^*\s])?)\*$/, Emphasis),
-	// ```lang + space at start of a paragraph -> syntax-highlighted CodeBlock
-	InputRule.textblockType(/^```([a-zA-Z0-9_+-]*) $/, (match) => {
-		const lang = match[1]?.text.trim() ?? "";
-		return lang ? CodeBlock.withMarks(CodeBlockLanguage.of(lang).addToSet(Mark.none)) : CodeBlock;
-	}, true),
+	// ```lang + space at start of a paragraph -> syntax-highlighted CodeBlock (with trailing Paragraph if at doc end)
+	InputRule.define({
+		expr: /^```([a-zA-Z0-9_+-]*) $/,
+		apply: (state, match) => {
+			const full = match[0]!;
+			const resolved = state.doc.resolve(full.from.pos);
+			if (resolved.depth < 1 || resolved.plot(resolved.depth).type !== Paragraph.type) return null;
+			const lang = match[1]?.text.trim() ?? "";
+			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
+			const start = resolved.start(resolved.depth) - 1;
+			const end = resolved.end(resolved.depth) + 1;
+			const atDocEnd = end >= state.doc.length;
+			const inserted = atDocEnd
+				? [CodeBlock.withMarks(blockMarks).create([]), Paragraph.create([])]
+				: [CodeBlock.withMarks(blockMarks).create([])];
+			return {
+				changes: { from: start, to: end, insert: inserted },
+				selection: GardSelection.Text.create({ anchor: start + 1 }),
+			};
+		},
+	}),
 ];
 
 const HIGHLIGHT_LANGUAGES = [

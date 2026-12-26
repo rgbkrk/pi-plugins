@@ -577,6 +577,47 @@ export function WordgardComposer(props: ComposerProps) {
 			key: "Shift-Enter",
 			run: (wg) => maybeConvertFence(wg),
 		});
+		// Pressing ArrowDown at the last line of a trailing CodeBlock (or on a trailing gap cursor) creates a real
+		// editable Paragraph below it instead of stranding the cursor on Wordgard's horizontal gap cursor.
+		const arrowDownExitCode = KeyBinding.of({
+			key: "ArrowDown",
+			run: (wg) => {
+				const sel = wg.state.selection;
+				if (!sel.empty) return false;
+				const pos = wg.state.doc.resolve(sel.head);
+				// Already on a gap cursor at the end of the doc: insert a Paragraph right here and focus it.
+				if (pos.depth === 0 && sel.head >= wg.state.doc.length) {
+					const at = wg.state.doc.length;
+					wg.dispatch({
+						changes: { from: at, to: at, insert: [Paragraph.create([])] },
+						selection: GardSelection.Text.create({ anchor: at + 1 }),
+					});
+					return true;
+				}
+				for (let d = pos.depth; d > 0; d -= 1) {
+					if (pos.plot(d).type === CodeBlock.type) {
+						const blockEnd = pos.end(d);
+						const restOfBlock = textBetween(wg.state.doc, sel.head, blockEnd);
+						// Only intercept when already on the last line of the CodeBlock.
+						if (restOfBlock.includes("\n")) return false;
+						const afterBlock = blockEnd + 1;
+						if (afterBlock >= wg.state.doc.length) {
+							wg.dispatch({
+								changes: { from: afterBlock, to: afterBlock, insert: [Paragraph.create([])] },
+								selection: GardSelection.Text.create({ anchor: afterBlock + 1 }),
+							});
+							return true;
+						}
+						// Next block already exists (e.g. our trailing Paragraph): jump cleanly into its start.
+						wg.dispatch({
+							selection: GardSelection.Text.create({ anchor: afterBlock + 1 }),
+						});
+						return true;
+					}
+				}
+				return false;
+			},
+		});
 		const modEnterSend = KeyBinding.of({
 			key: "Mod-Enter",
 			run: () => {
@@ -623,6 +664,7 @@ export function WordgardComposer(props: ComposerProps) {
 				wgPlaceholder(props.placeholder ?? t("placeholder")),
 				sendEnter,
 				shiftEnterFence,
+				arrowDownExitCode,
 				modEnterSend,
 				queueAltEnter,
 				stopEscape,

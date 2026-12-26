@@ -1,3 +1,10 @@
+## [0.3.16]
+
+### Fixed
+
+- Updated the ```` ```lang ```` + Space input rule in `schema.ts` to also append a trailing `Paragraph` when at the end of the document.
+- Added an `ArrowDown` keybinding in `web.tsx` that exits the last line of a `CodeBlock` (or a trailing gap cursor) directly into a real editable `Paragraph` below it instead of landing on Wordgard's horizontal gap cursor.
+
 ## [0.3.15]
 
 ### Fixed
