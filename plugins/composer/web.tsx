@@ -957,12 +957,15 @@ export function WordgardComposer(props: ComposerProps) {
 		const updateListener = Wordgard.updateListener.of((update) => {
 			if (update.docChanged) {
 				const docEmpty = isDocEmpty(update.state.doc);
+				const caret = update.state.selection.head;
 				setEmpty(docEmpty);
 				saveDraft(latestRef.current.props.draft, update.state.doc);
 				emitEvent({
 					kind: "change",
 					text: textBetween(update.state.doc, 0, update.state.doc.length),
-					caret: update.state.selection.head,
+					prefix: textBetween(update.state.doc, 0, caret),
+					suffix: textBetween(update.state.doc, caret, update.state.doc.length),
+					caret,
 					empty: docEmpty,
 				});
 			}
@@ -1118,10 +1121,13 @@ export function WordgardComposer(props: ComposerProps) {
 			},
 			getTextState: () => {
 				const wg = editorRef.current;
-				if (wg === null) return { text: "", caret: 1, empty: true };
+				if (wg === null) return { text: "", prefix: "", suffix: "", caret: 1, empty: true };
+				const caret = wg.state.selection.head;
 				return {
 					text: textBetween(wg.state.doc, 0, wg.state.doc.length),
-					caret: wg.state.selection.head,
+					prefix: textBetween(wg.state.doc, 0, caret),
+					suffix: textBetween(wg.state.doc, caret, wg.state.doc.length),
+					caret,
 					empty: isDocEmpty(wg.state.doc),
 				};
 			},

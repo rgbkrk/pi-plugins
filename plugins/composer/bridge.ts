@@ -5,7 +5,14 @@
 import type { MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
 
 export type RichComposerEvent =
-	| { readonly kind: "change"; readonly text: string; readonly caret: number; readonly empty: boolean }
+	| {
+			readonly kind: "change";
+			readonly text: string;
+			readonly prefix: string;
+			readonly suffix: string;
+			readonly caret: number;
+			readonly empty: boolean;
+	  }
 	| { readonly kind: "send"; readonly text: string }
 	| { readonly kind: "ghost-accept"; readonly text: string };
 
@@ -23,8 +30,14 @@ export type RichComposerHandle = {
 	readonly hasSpan: (spanId: string) => boolean;
 	/** Whether the composer document is currently empty. */
 	readonly isEmpty: () => boolean;
-	/** Current plain text and caret position of the composer. */
-	readonly getTextState: () => { readonly text: string; readonly caret: number; readonly empty: boolean };
+	/** Current plain text, prefix before caret, suffix after caret, and caret position of the composer. */
+	readonly getTextState: () => {
+		readonly text: string;
+		readonly prefix: string;
+		readonly suffix: string;
+		readonly caret: number;
+		readonly empty: boolean;
+	};
 	/** Shows (or clears with `null`) faint inline ghost text at the current caret (accepted with `Tab`). */
 	readonly setGhostText: (text: string | null) => void;
 	/** Subscribes to composer edits, sends, and ghost-text accepts; returns an unsubscribe function. */

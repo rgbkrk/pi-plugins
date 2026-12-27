@@ -1,3 +1,9 @@
+## [0.5.4]
+
+### Added
+
+- Exposed caret-split `prefix` and `suffix` on `RichComposerHandle` (`getTextState` and `change` events) to support true Fill-In-The-Middle (FIM) mid-text ghost completions.
+
 ## [0.5.3]
 
 ### Refined
