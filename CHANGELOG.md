@@ -1,3 +1,9 @@
+## [0.5.3]
+
+### Refined
+
+- Tuned `shadcn / nteract` secondary controls in `rgbkrk.elanor-suite` to a refined soft violet/plum (`#f5f3ff` fill, `#ddd6fe` hairline border, `#5b21b6` ink in light mode; `#2e1f47` / `#ddd6fe` in dark mode).
+
 ## [0.5.2]
 
 ### Refined
