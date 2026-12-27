@@ -296,7 +296,8 @@ export const setGhostTextEffect = Transaction.Effect.define<{ readonly pos: numb
 export const ghostTextField = GardState.Field.define<{ readonly pos: number; readonly text: string } | null>({
 	create: () => null,
 	update(value, tr) {
-		let next = tr.docChanged || tr.selection ? null : value;
+		// Wordgard reasserts the selection on a focus click, even when the caret hasn't moved.
+		let next = tr.docChanged || !tr.newSelection.eqPos(tr.startState.selection) ? null : value;
 		for (const effect of tr.effects) {
 			if (effect.is(setGhostTextEffect)) next = effect.value;
 		}
