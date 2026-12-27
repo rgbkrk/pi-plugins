@@ -8,6 +8,7 @@ A collection of quality-of-life plugins for [Pi Roam](https://pi.dev).
 - **`rgbkrk.page-annotate`** (`plugins/page-annotate/`) — Click the **Annotate page** icon in the composer controls (or `⌘K` → **Annotate page**) to overlay a live annotation canvas over Pi Roam. Rapid-fire place boxes, arrows, pins, or freehand marks, type comments directly, and attach an annotated retina PNG screenshot + structured notes to the session composer.
 - **`rgbkrk.voice`** (`plugins/voice/`) — Local voice dictation (Whisper STT) in the session composer and **Read aloud** (Kokoro TTS) under assistant messages via your local `rgbkrk/voice` `voiced` daemon.
 - **`rgbkrk.composer`** (`plugins/composer/`) — Wordgard-powered rich text composer replacing Pi Roam's default composer with Markdown blocks, inline mention/annotation chips, editable `<transcript>` spans, and atomic range splices with exact-span polish shimmer.
+- **`rgbkrk.elanor-suite`** (`plugins/elanor-suite/`) — Live, dockable **Elanor Elements** side pane showcasing `@earendil-works/elanor-react` primitives and semantic tokens so you can inspect and annotate components directly with Page Annotate.
 
 ## Install
 

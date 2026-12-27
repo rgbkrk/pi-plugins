@@ -1,6 +1,6 @@
 {
 	"name": "rgbkrk-pi-plugins",
-	"version": "0.4.6",
+	"version": "0.5.0",
 	"type": "module",
 	"chord": {
 		"plugins": ["plugins/*"]

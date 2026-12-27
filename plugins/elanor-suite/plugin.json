@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.elanor-suite",
+	"version": "0.1.0",
+	"title": "Elanor Elements",
+	"description": "Interactive component showcase of @earendil-works/elanor-react primitives as a dockable session side pane, designed for live visual exploration and Page Annotate feedback.",
+	"icon": "layers",
+	"requires": ["pi.transcript"]
+}

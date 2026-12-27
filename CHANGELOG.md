@@ -1,3 +1,9 @@
+## [0.5.0]
+
+### Added
+
+- **`rgbkrk.elanor-suite` ("Elanor Elements"):** dockable session side pane (`+` menu or `⌘K` → **Open Elanor Elements Suite**) showcasing `@earendil-works/elanor-react` primitives across 8 scrollable sections (Typography, Buttons, Inputs & Toggles, Data & Tables, Chips & Markers, Notices & Disclosures, Code & Skeletons, Semantic Color Tokens) built for live exploration and Page Annotate feedback.
+
 ## [0.4.6]
 
 ### Fixed
