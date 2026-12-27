@@ -99,7 +99,7 @@
 .pane[data-suite-skin="shadcn"] :global(button[data-hierarchy="secondary"]) {
 	background: var(--semantic-color-background-fill-secondary);
 	color: var(--semantic-color-text-on-secondary-fill);
-	border: 1px solid #ddd6fe;
+	border: 1px solid var(--semantic-color-border-secondary);
 	border-radius: 6px;
 }
 
@@ -123,8 +123,6 @@
 
 .pane[data-suite-skin="shadcn"] :global(button:disabled),
 .pane[data-suite-skin="cream"] :global(button:disabled) {
-	background: var(--semantic-color-background-fill-primary);
-	color: var(--semantic-color-text-on-primary-fill);
 	opacity: 0.45;
 }
 
@@ -139,13 +137,25 @@
 		--semantic-color-background-surface: #262626;
 		--semantic-color-background-fill-primary: #fafafa;
 		--semantic-color-background-fill-primary-hover: #e5e5e5;
+		--semantic-color-background-fill-primary-active: #d4d4d4;
+		--semantic-color-background-fill-primary-information: #fafafa;
+		--semantic-color-background-fill-primary-information-hover: #e5e5e5;
+		--semantic-color-background-fill-primary-information-active: #d4d4d4;
 		--semantic-color-text-on-primary-fill: #171717;
 		--semantic-color-background-fill-secondary: #2e1f47;
 		--semantic-color-background-fill-secondary-hover: #3b285c;
+		--semantic-color-background-fill-secondary-active: #4c3575;
 		--semantic-color-background-fill-secondary-information: #2e1f47;
+		--semantic-color-background-fill-secondary-information-hover: #3b285c;
+		--semantic-color-background-fill-secondary-information-active: #4c3575;
+		--semantic-color-background-fill-ghost-hover: rgba(196, 181, 253, 0.12);
+		--semantic-color-background-fill-ghost-active: rgba(196, 181, 253, 0.2);
+		--semantic-color-background-fill-ghost-information-hover: rgba(196, 181, 253, 0.12);
+		--semantic-color-background-fill-ghost-information-active: rgba(196, 181, 253, 0.2);
 		--semantic-color-text-on-secondary-fill: #ddd6fe;
 		--semantic-color-text-on-secondary-fill-information: #ddd6fe;
 		--semantic-color-text-information: #c4b5fd;
+		--semantic-color-background-checkbox: #262626;
 		--semantic-color-background-checkbox-selected: #fafafa;
 		--semantic-color-background-switch: #404040;
 		--semantic-color-background-switch-selected: #fafafa;
@@ -154,6 +164,7 @@
 		--semantic-color-border-secondary: #2e2e2e;
 		--semantic-color-text-primary: #fafafa;
 		--semantic-color-text-secondary: #a1a1a1;
+		--semantic-color-text-link: #c4b5fd;
 	}
 	.pane[data-suite-skin="cream"] {
 		--semantic-color-background-canvas: #1a1816;

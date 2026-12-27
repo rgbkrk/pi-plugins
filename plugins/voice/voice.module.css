@@ -93,7 +93,22 @@
 }
 
 .bar[data-speech="true"] {
-	background: #dc2626;
+	background: var(--voice-danger, #dc2626);
+}
+
+@media (prefers-color-scheme: dark) {
+	.wrap,
+	.waveBar {
+		--voice-danger: #f87171;
+	}
+	.recordingBtn,
+	.errorPill {
+		color: #f87171;
+		border-color: #f87171;
+	}
+	.pulse {
+		background: #f87171;
+	}
 }
 
 .waveBadge {

@@ -1,3 +1,16 @@
+## [0.6.0]
+
+### Added
+
+- **`rgbkrk.theme` ("shadcn / nteract Theme"):** global Pi Roam theme plugin (`plugins/theme/`) applying neutral charcoal primary controls, crisp `1px` bordered inputs, and refined soft purple secondary accents across the entire Pi Roam UI (with complete light/dark mode parity and clean toggle-off teardown).
+
+### Improved (from Design & Engineering Audits)
+
+- Completed dark-mode `-active`, `-ghost-active`, checkbox, and link token parity across `rgbkrk.theme` and `rgbkrk.elanor-suite` (removed Cream tab, fixed disabled secondary/tertiary button fill, removed hardcoded `#ddd6fe` border).
+- Added dark-mode contrast overrides (`#f87171`) for recording/error indicators in `rgbkrk.voice`.
+- Flattened `page-annotate` quick-look items into hairline-divided rows and tightened `9999px` pill badges in `add-to-chat` and `composer` to crisp `4px–5px` shadcn tags.
+- Revoked per-message preview `blob:` object URLs on composer clear/send to prevent blob leaks in long sessions.
+
 ## [0.5.4]
 
 ### Added

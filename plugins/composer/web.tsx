@@ -396,6 +396,9 @@ export function WordgardComposer(props: ComposerProps) {
 			selection: GardSelection.Text.create({ anchor: 1 }),
 			effects: [setFlashRanges.of([]), trackSpanEffect.of({ kind: "clearAll" })],
 		});
+		// Revoke per-message preview object URLs on send/clear so long sessions don't leak blobs.
+		for (const url of previewUrlsRef.current.values()) URL.revokeObjectURL(url);
+		previewUrlsRef.current.clear();
 		clearSavedDraft(latestRef.current.props.draft);
 		setEmpty(true);
 	}, []);

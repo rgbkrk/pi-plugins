@@ -225,9 +225,12 @@
 	display: flex;
 	align-items: flex-start;
 	gap: 8px;
-	padding: 8px 10px;
-	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
-	border-radius: var(--semantic-dimension-radius-small, 8px);
+	padding: 8px 2px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+}
+
+.lookItem:last-child {
+	border-bottom: 0;
 }
 
 .lookBadge {

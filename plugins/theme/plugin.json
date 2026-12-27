@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.theme",
+	"version": "0.1.0",
+	"title": "shadcn / nteract Theme",
+	"description": "Applies Kyle's tuned shadcn + nteract visual language globally across Pi Roam: neutral charcoal primary controls, crisp 1px bordered inputs, and refined soft purple secondary accents.",
+	"icon": "auto_awesome",
+	"requires": ["pi.chrome"]
+}

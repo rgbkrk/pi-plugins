@@ -1,0 +1,98 @@
+/* Global shadcn + nteract token layer scoped to html[data-rgbkrk-theme="shadcn"] (CSP-safe CSS module). */
+
+:global(html[data-rgbkrk-theme="shadcn"]) {
+	--semantic-color-background-canvas: #ffffff;
+	--semantic-color-background-surface: #ffffff;
+	--semantic-color-background-fill-primary: #262626;
+	--semantic-color-background-fill-primary-hover: #171717;
+	--semantic-color-background-fill-primary-active: #0a0a0a;
+	--semantic-color-background-fill-primary-information: #262626;
+	--semantic-color-background-fill-primary-information-hover: #171717;
+	--semantic-color-background-fill-primary-information-active: #0a0a0a;
+	--semantic-color-text-on-primary-fill: #fafafa;
+
+	--semantic-color-background-fill-secondary: #f5f3ff;
+	--semantic-color-background-fill-secondary-hover: #ede9fe;
+	--semantic-color-background-fill-secondary-active: #ddd6fe;
+	--semantic-color-background-fill-secondary-information: #f5f3ff;
+	--semantic-color-background-fill-secondary-information-hover: #ede9fe;
+	--semantic-color-background-fill-secondary-information-active: #ddd6fe;
+	--semantic-color-background-fill-ghost-hover: #f5f3ff;
+	--semantic-color-background-fill-ghost-active: #ede9fe;
+	--semantic-color-background-fill-ghost-information-hover: #f5f3ff;
+	--semantic-color-background-fill-ghost-information-active: #ede9fe;
+
+	--semantic-color-text-on-secondary-fill: #5b21b6;
+	--semantic-color-text-on-secondary-fill-information: #5b21b6;
+	--semantic-color-text-information: #6d28d9;
+
+	--semantic-color-background-checkbox: #ffffff;
+	--semantic-color-background-checkbox-selected: #262626;
+	--semantic-color-background-switch: #e5e5e5;
+	--semantic-color-background-switch-selected: #262626;
+	--semantic-color-background-switch-knob: #ffffff;
+
+	--semantic-color-border-primary: #d4d4d4;
+	--semantic-color-border-secondary: #e5e5e5;
+	--semantic-color-text-primary: #171717;
+	--semantic-color-text-secondary: #737373;
+	--semantic-color-text-link: #5b21b6;
+	--semantic-dimension-radius-small: 6px;
+	--semantic-dimension-radius-medium: 8px;
+}
+
+@media (prefers-color-scheme: dark) {
+	:global(html[data-rgbkrk-theme="shadcn"]) {
+		--semantic-color-background-canvas: #171717;
+		--semantic-color-background-surface: #222222;
+		--semantic-color-background-fill-primary: #fafafa;
+		--semantic-color-background-fill-primary-hover: #e5e5e5;
+		--semantic-color-background-fill-primary-active: #d4d4d4;
+		--semantic-color-background-fill-primary-information: #fafafa;
+		--semantic-color-background-fill-primary-information-hover: #e5e5e5;
+		--semantic-color-background-fill-primary-information-active: #d4d4d4;
+		--semantic-color-text-on-primary-fill: #171717;
+
+		--semantic-color-background-fill-secondary: #2e1f47;
+		--semantic-color-background-fill-secondary-hover: #3b285c;
+		--semantic-color-background-fill-secondary-active: #4c3575;
+		--semantic-color-background-fill-secondary-information: #2e1f47;
+		--semantic-color-background-fill-secondary-information-hover: #3b285c;
+		--semantic-color-background-fill-secondary-information-active: #4c3575;
+		--semantic-color-background-fill-ghost-hover: rgba(196, 181, 253, 0.12);
+		--semantic-color-background-fill-ghost-active: rgba(196, 181, 253, 0.2);
+		--semantic-color-background-fill-ghost-information-hover: rgba(196, 181, 253, 0.12);
+		--semantic-color-background-fill-ghost-information-active: rgba(196, 181, 253, 0.2);
+
+		--semantic-color-text-on-secondary-fill: #ddd6fe;
+		--semantic-color-text-on-secondary-fill-information: #ddd6fe;
+		--semantic-color-text-information: #c4b5fd;
+
+		--semantic-color-background-checkbox: #222222;
+		--semantic-color-background-checkbox-selected: #fafafa;
+		--semantic-color-background-switch: #404040;
+		--semantic-color-background-switch-selected: #fafafa;
+		--semantic-color-background-switch-knob: #171717;
+
+		--semantic-color-border-primary: #3f3f46;
+		--semantic-color-border-secondary: #2e2e2e;
+		--semantic-color-text-primary: #fafafa;
+		--semantic-color-text-secondary: #a1a1aa;
+		--semantic-color-text-link: #c4b5fd;
+	}
+}
+
+/* Crisp shadcn button & input discipline globally while theme is enabled. */
+:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="secondary"]) {
+	border: 1px solid var(--semantic-color-border-secondary);
+}
+
+:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="primary"]),
+:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="secondary"]),
+:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="tertiary"]) {
+	border-radius: 6px;
+}
+
+.marker {
+	display: none;
+}

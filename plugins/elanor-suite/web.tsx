@@ -116,7 +116,7 @@ function ElanorSuiteView() {
 	const [switchOn, setSwitchOn] = useState(true);
 	const [checked, setChecked] = useState(true);
 	const [segment, setSegment] = useState("editorial");
-	const [skin, setSkin] = useState<"elanor" | "shadcn" | "cream">("shadcn");
+	const [skin, setSkin] = useState<"elanor" | "shadcn">("shadcn");
 
 	const jumpTo = (id: string) => {
 		const el = paneRef.current?.querySelector(`[data-suite-section="${id}"]`);
@@ -133,7 +133,6 @@ function ElanorSuiteView() {
 							[
 								["elanor", "Elanor"],
 								["shadcn", "shadcn / nteract"],
-								["cream", "nteract Cream"],
 							] as const
 						).map(([id, label]) => (
 							<button
