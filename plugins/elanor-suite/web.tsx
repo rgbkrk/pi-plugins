@@ -116,6 +116,7 @@ function ElanorSuiteView() {
 	const [switchOn, setSwitchOn] = useState(true);
 	const [checked, setChecked] = useState(true);
 	const [segment, setSegment] = useState("editorial");
+	const [skin, setSkin] = useState<"elanor" | "shadcn" | "cream">("shadcn");
 
 	const jumpTo = (id: string) => {
 		const el = paneRef.current?.querySelector(`[data-suite-section="${id}"]`);
@@ -123,11 +124,29 @@ function ElanorSuiteView() {
 	};
 
 	return (
-		<div className={styles.pane} data-elanor-suite="" ref={paneRef}>
+		<div className={styles.pane} data-elanor-suite="" data-suite-skin={skin} ref={paneRef}>
 			<div className={styles.header}>
 				<div className={styles.headerTop}>
 					<span className={styles.title}>{t("title")}</span>
-					<span className={styles.subtitle}>@earendil-works/elanor-react</span>
+					<div aria-label="Theme skin" className={styles.skinSwitcher} role="group">
+						{(
+							[
+								["elanor", "Elanor"],
+								["shadcn", "shadcn / nteract"],
+								["cream", "nteract Cream"],
+							] as const
+						).map(([id, label]) => (
+							<button
+								className={styles.skinBtn}
+								data-active={skin === id ? "true" : undefined}
+								key={id}
+								onClick={() => setSkin(id)}
+								type="button"
+							>
+								{label}
+							</button>
+						))}
+					</div>
 				</div>
 				<nav aria-label="Component sections" className={styles.nav}>
 					{SECTIONS.map(([id, label]) => (

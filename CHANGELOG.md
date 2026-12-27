@@ -1,3 +1,9 @@
+## [0.5.1]
+
+### Added
+
+- Live skin switcher in **Elanor Elements** (`Elanor` | `shadcn / nteract` | `nteract Cream`) overriding Elanor's `--semantic-*` tokens with nteract's classic charcoal `#262626` / crisp `1px` bordered shadcn inputs and warm editorial cream `#F5F2EC` / `#955F3B` palette (defaulting to `shadcn / nteract`).
+
 ## [0.5.0]
 
 ### Added

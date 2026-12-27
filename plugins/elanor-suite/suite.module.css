@@ -9,6 +9,142 @@
 	color: var(--semantic-color-text-primary);
 }
 
+/* Live shadcn + nteract Classic token skin over Elanor primitives. */
+.pane[data-suite-skin="shadcn"] {
+	--semantic-color-background-canvas: #ffffff;
+	--semantic-color-background-surface: #ffffff;
+	--semantic-color-background-fill-primary: #262626;
+	--semantic-color-background-fill-primary-hover: #171717;
+	--semantic-color-background-fill-primary-active: #0a0a0a;
+	--semantic-color-text-on-primary-fill: #fafafa;
+	--semantic-color-background-fill-secondary: #f5f5f5;
+	--semantic-color-background-fill-secondary-hover: #e5e5e5;
+	--semantic-color-background-fill-secondary-active: #d4d4d4;
+	--semantic-color-text-on-secondary-fill: #262626;
+	--semantic-color-background-checkbox: #ffffff;
+	--semantic-color-background-checkbox-selected: #262626;
+	--semantic-color-background-switch: #e5e5e5;
+	--semantic-color-background-switch-selected: #262626;
+	--semantic-color-background-switch-knob: #ffffff;
+	--semantic-color-border-primary: #d4d4d4;
+	--semantic-color-border-secondary: #e5e5e5;
+	--semantic-color-text-primary: #171717;
+	--semantic-color-text-secondary: #737373;
+	--semantic-color-text-link: #171717;
+	--semantic-dimension-radius-small: 6px;
+	--semantic-dimension-radius-medium: 8px;
+}
+
+/* Live nteract Cream editorial token skin over Elanor primitives. */
+.pane[data-suite-skin="cream"] {
+	--semantic-color-background-canvas: #f5f2ec;
+	--semantic-color-background-surface: #fffdf9;
+	--semantic-color-background-fill-primary: #955f3b;
+	--semantic-color-background-fill-primary-hover: #7c4d2e;
+	--semantic-color-background-fill-primary-active: #653d24;
+	--semantic-color-text-on-primary-fill: #fffdf9;
+	--semantic-color-background-fill-secondary: #ebe6df;
+	--semantic-color-background-fill-secondary-hover: #dfd8ce;
+	--semantic-color-background-fill-secondary-active: #d8cec3;
+	--semantic-color-text-on-secondary-fill: #1e1a18;
+	--semantic-color-background-checkbox: #fffdf9;
+	--semantic-color-background-checkbox-selected: #955f3b;
+	--semantic-color-background-switch: #d8cec3;
+	--semantic-color-background-switch-selected: #955f3b;
+	--semantic-color-background-switch-knob: #fffdf9;
+	--semantic-color-border-primary: #c9beb1;
+	--semantic-color-border-secondary: #d8cec3;
+	--semantic-color-text-primary: #1e1a18;
+	--semantic-color-text-secondary: #6e655f;
+	--semantic-color-text-link: #955f3b;
+	--semantic-dimension-radius-small: 6px;
+	--semantic-dimension-radius-medium: 8px;
+}
+
+/* Crisp shadcn-style 1px bordered inputs, textareas, and secondary buttons in shadcn/cream modes. */
+.pane[data-suite-skin="shadcn"] :global(input:not([type="checkbox"]):not([type="radio"])),
+.pane[data-suite-skin="shadcn"] :global(textarea),
+.pane[data-suite-skin="cream"] :global(input:not([type="checkbox"]):not([type="radio"])),
+.pane[data-suite-skin="cream"] :global(textarea) {
+	background: var(--semantic-color-background-surface);
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
+}
+
+.pane[data-suite-skin="shadcn"] :global(button[data-hierarchy="secondary"]),
+.pane[data-suite-skin="cream"] :global(button[data-hierarchy="secondary"]) {
+	border: 1px solid var(--semantic-color-border-secondary);
+}
+
+.pane[data-suite-skin="cream"] :global(h2),
+.pane[data-suite-skin="cream"] :global(blockquote) {
+	font-family: Georgia, "Times New Roman", serif;
+}
+
+@media (prefers-color-scheme: dark) {
+	.pane[data-suite-skin="shadcn"] {
+		--semantic-color-background-canvas: #171717;
+		--semantic-color-background-surface: #262626;
+		--semantic-color-background-fill-primary: #fafafa;
+		--semantic-color-background-fill-primary-hover: #e5e5e5;
+		--semantic-color-text-on-primary-fill: #171717;
+		--semantic-color-background-fill-secondary: #2e2e2e;
+		--semantic-color-text-on-secondary-fill: #fafafa;
+		--semantic-color-background-checkbox-selected: #fafafa;
+		--semantic-color-background-switch: #404040;
+		--semantic-color-background-switch-selected: #fafafa;
+		--semantic-color-background-switch-knob: #171717;
+		--semantic-color-border-primary: #404040;
+		--semantic-color-border-secondary: #2e2e2e;
+		--semantic-color-text-primary: #fafafa;
+		--semantic-color-text-secondary: #a1a1a1;
+	}
+	.pane[data-suite-skin="cream"] {
+		--semantic-color-background-canvas: #1a1816;
+		--semantic-color-background-surface: #242120;
+		--semantic-color-background-fill-primary: #d4896a;
+		--semantic-color-background-fill-primary-hover: #e09a7d;
+		--semantic-color-text-on-primary-fill: #1a1816;
+		--semantic-color-background-fill-secondary: #3a3533;
+		--semantic-color-text-on-secondary-fill: #e8e2dc;
+		--semantic-color-background-checkbox-selected: #d4896a;
+		--semantic-color-background-switch: #3a3533;
+		--semantic-color-background-switch-selected: #d4896a;
+		--semantic-color-background-switch-knob: #1a1816;
+		--semantic-color-border-primary: #4a4340;
+		--semantic-color-border-secondary: #342f2d;
+		--semantic-color-text-primary: #e8e2dc;
+		--semantic-color-text-secondary: #9a918a;
+	}
+}
+
+.skinSwitcher {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 2px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-surface);
+}
+
+.skinBtn {
+	padding: 3px 8px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.72rem;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.skinBtn[data-active="true"] {
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
 .header {
 	position: sticky;
 	top: 0;
