@@ -1,3 +1,9 @@
+## [0.4.6]
+
+### Fixed
+
+- Styled `<wg-placeholder>` properly under CSP and hid `"Message Pi…"` whenever inline ghost text (`[data-wg-ghost]`) is shown in an empty composer.
+
 ## [0.4.5]
 
 ### Added

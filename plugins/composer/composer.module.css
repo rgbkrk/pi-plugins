@@ -130,9 +130,16 @@
 	margin-top: -0.9px;
 }
 
+.editorHost :global(wg-placeholder),
 .editorHost :global(.wg-placeholder) {
 	color: var(--semantic-color-text-secondary);
 	pointer-events: none;
+}
+
+/* Hide "Message Pi…" placeholder whenever inline ghost text is showing in an empty composer. */
+.editorHost:has([data-wg-ghost]) :global(wg-placeholder),
+.editorHost:has([data-wg-ghost]) :global(.wg-placeholder) {
+	display: none;
 }
 
 .editorHost :global(p) {
