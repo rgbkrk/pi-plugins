@@ -16,11 +16,23 @@
 	--semantic-color-background-fill-primary: #262626;
 	--semantic-color-background-fill-primary-hover: #171717;
 	--semantic-color-background-fill-primary-active: #0a0a0a;
+	--semantic-color-background-fill-primary-information: #262626;
+	--semantic-color-background-fill-primary-information-hover: #171717;
+	--semantic-color-background-fill-primary-information-active: #0a0a0a;
 	--semantic-color-text-on-primary-fill: #fafafa;
 	--semantic-color-background-fill-secondary: #f5f5f5;
 	--semantic-color-background-fill-secondary-hover: #e5e5e5;
 	--semantic-color-background-fill-secondary-active: #d4d4d4;
+	--semantic-color-background-fill-secondary-information: #f5f5f5;
+	--semantic-color-background-fill-secondary-information-hover: #e5e5e5;
+	--semantic-color-background-fill-secondary-information-active: #d4d4d4;
+	--semantic-color-background-fill-ghost-hover: #f5f5f5;
+	--semantic-color-background-fill-ghost-active: #e5e5e5;
+	--semantic-color-background-fill-ghost-information-hover: #f5f5f5;
+	--semantic-color-background-fill-ghost-information-active: #e5e5e5;
 	--semantic-color-text-on-secondary-fill: #262626;
+	--semantic-color-text-on-secondary-fill-information: #262626;
+	--semantic-color-text-information: #262626;
 	--semantic-color-background-checkbox: #ffffff;
 	--semantic-color-background-checkbox-selected: #262626;
 	--semantic-color-background-switch: #e5e5e5;
@@ -42,11 +54,23 @@
 	--semantic-color-background-fill-primary: #955f3b;
 	--semantic-color-background-fill-primary-hover: #7c4d2e;
 	--semantic-color-background-fill-primary-active: #653d24;
+	--semantic-color-background-fill-primary-information: #955f3b;
+	--semantic-color-background-fill-primary-information-hover: #7c4d2e;
+	--semantic-color-background-fill-primary-information-active: #653d24;
 	--semantic-color-text-on-primary-fill: #fffdf9;
 	--semantic-color-background-fill-secondary: #ebe6df;
 	--semantic-color-background-fill-secondary-hover: #dfd8ce;
 	--semantic-color-background-fill-secondary-active: #d8cec3;
+	--semantic-color-background-fill-secondary-information: #ebe6df;
+	--semantic-color-background-fill-secondary-information-hover: #dfd8ce;
+	--semantic-color-background-fill-secondary-information-active: #d8cec3;
+	--semantic-color-background-fill-ghost-hover: #ebe6df;
+	--semantic-color-background-fill-ghost-active: #dfd8ce;
+	--semantic-color-background-fill-ghost-information-hover: #ebe6df;
+	--semantic-color-background-fill-ghost-information-active: #dfd8ce;
 	--semantic-color-text-on-secondary-fill: #1e1a18;
+	--semantic-color-text-on-secondary-fill-information: #1e1a18;
+	--semantic-color-text-information: #955f3b;
 	--semantic-color-background-checkbox: #fffdf9;
 	--semantic-color-background-checkbox-selected: #955f3b;
 	--semantic-color-background-switch: #d8cec3;
@@ -61,7 +85,7 @@
 	--semantic-dimension-radius-medium: 8px;
 }
 
-/* Crisp shadcn-style 1px bordered inputs, textareas, and secondary buttons in shadcn/cream modes. */
+/* Crisp shadcn-style 1px bordered inputs, textareas, secondary/outline buttons, and clean disabled opacity. */
 .pane[data-suite-skin="shadcn"] :global(input:not([type="checkbox"]):not([type="radio"])),
 .pane[data-suite-skin="shadcn"] :global(textarea),
 .pane[data-suite-skin="cream"] :global(input:not([type="checkbox"]):not([type="radio"])),
@@ -74,7 +98,28 @@
 
 .pane[data-suite-skin="shadcn"] :global(button[data-hierarchy="secondary"]),
 .pane[data-suite-skin="cream"] :global(button[data-hierarchy="secondary"]) {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-on-secondary-fill);
 	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 6px;
+}
+
+.pane[data-suite-skin="shadcn"] :global(button[data-hierarchy="tertiary"]),
+.pane[data-suite-skin="cream"] :global(button[data-hierarchy="tertiary"]) {
+	color: var(--semantic-color-text-primary);
+	border-radius: 6px;
+}
+
+.pane[data-suite-skin="shadcn"] :global(button[data-hierarchy="primary"]),
+.pane[data-suite-skin="cream"] :global(button[data-hierarchy="primary"]) {
+	border-radius: 6px;
+}
+
+.pane[data-suite-skin="shadcn"] :global(button:disabled),
+.pane[data-suite-skin="cream"] :global(button:disabled) {
+	background: var(--semantic-color-background-fill-primary);
+	color: var(--semantic-color-text-on-primary-fill);
+	opacity: 0.45;
 }
 
 .pane[data-suite-skin="cream"] :global(h2),

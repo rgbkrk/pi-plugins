@@ -1,3 +1,9 @@
+## [0.5.2]
+
+### Refined
+
+- Overrode Elanor's `-information` button/text tokens (`--semantic-color-text-information`, `--semantic-color-background-fill-secondary-information`, `--semantic-color-background-fill-ghost-information-hover`) and clean disabled opacity in `rgbkrk.elanor-suite` so Secondary, Tertiary, Disabled, and Meter controls render in crisp shadcn/nteract neutral charcoal & cream instead of Elanor's default blue.
+
 ## [0.5.1]
 
 ### Added
