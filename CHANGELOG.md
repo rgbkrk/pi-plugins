@@ -1,3 +1,9 @@
+## [0.6.2]
+
+### Fixed
+
+- Fixed dark-mode inline code contrast in `rgbkrk.theme` and `rgbkrk.elanor-suite`: set `--semantic-color-text-code: #e4e4e7` on `#27272a` (`#3f3f46` border) in dark mode and `#24292e` on `#f4f4f5` in light mode, and scoped `--rgbkrk-input-bg`/`--rgbkrk-code-bg` cleanly inside the Elanor Elements preview pane.
+
 ## [0.6.1]
 
 ### Fixed & Improved

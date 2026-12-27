@@ -42,7 +42,12 @@
 	--semantic-color-border-secondary: #e5e5e5;
 	--semantic-color-text-primary: #171717;
 	--semantic-color-text-secondary: #737373;
+	--semantic-color-text-code: #24292e;
 	--semantic-color-text-link: #171717;
+	--rgbkrk-input-bg: #ffffff;
+	--rgbkrk-input-border: #d4d4d4;
+	--rgbkrk-code-bg: #f4f4f5;
+	--rgbkrk-code-border: #e4e4e7;
 	--semantic-dimension-radius-small: 6px;
 	--semantic-dimension-radius-medium: 8px;
 }
@@ -164,7 +169,12 @@
 		--semantic-color-border-secondary: #2e2e2e;
 		--semantic-color-text-primary: #fafafa;
 		--semantic-color-text-secondary: #a1a1a1;
+		--semantic-color-text-code: #e4e4e7;
 		--semantic-color-text-link: #c4b5fd;
+		--rgbkrk-input-bg: #1e1e1e;
+		--rgbkrk-input-border: #393939;
+		--rgbkrk-code-bg: #27272a;
+		--rgbkrk-code-border: #3f3f46;
 	}
 	.pane[data-suite-skin="cream"] {
 		--semantic-color-background-canvas: #1a1816;

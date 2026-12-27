@@ -186,6 +186,7 @@
 	--semantic-color-border-edge: #2e2e2e;
 	--semantic-color-text-primary: #fafafa;
 	--semantic-color-text-secondary: #a1a1aa;
+	--semantic-color-text-code: #e4e4e7;
 	--semantic-color-icon-primary: #fafafa;
 	--semantic-color-icon-secondary: #a1a1aa;
 
@@ -202,8 +203,8 @@
 	--rgbkrk-input-border-hover: #525252;
 	--rgbkrk-input-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
 	--rgbkrk-primary-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-	--rgbkrk-code-bg: #202020;
-	--rgbkrk-code-border: #2e2e2e;
+	--rgbkrk-code-bg: #27272a;
+	--rgbkrk-code-border: #3f3f46;
 	--rgbkrk-rail-bg: #1b1b1b;
 	--rgbkrk-band-bg: #1e1e1e;
 	--rgbkrk-popover-bg: #202020;
@@ -277,6 +278,7 @@
 		--semantic-color-border-edge: #2e2e2e;
 		--semantic-color-text-primary: #fafafa;
 		--semantic-color-text-secondary: #a1a1aa;
+		--semantic-color-text-code: #e4e4e7;
 		--semantic-color-icon-primary: #fafafa;
 		--semantic-color-icon-secondary: #a1a1aa;
 
@@ -291,8 +293,8 @@
 		--rgbkrk-input-border-hover: #525252;
 		--rgbkrk-input-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
 		--rgbkrk-primary-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
-		--rgbkrk-code-bg: #202020;
-		--rgbkrk-code-border: #2e2e2e;
+		--rgbkrk-code-bg: #27272a;
+		--rgbkrk-code-border: #3f3f46;
 		--rgbkrk-rail-bg: #1b1b1b;
 		--rgbkrk-band-bg: #1e1e1e;
 		--rgbkrk-popover-bg: #202020;
@@ -385,12 +387,15 @@
 
 :root[data-rgbkrk-theme="shadcn"] [data-code-snippet] {
 	background: var(--rgbkrk-code-bg);
+	color: var(--semantic-color-text-code);
 	border: 1px solid var(--rgbkrk-code-border);
 	border-radius: 6px;
 }
 
-:root[data-rgbkrk-theme="shadcn"] code[data-variant="soft"] {
+:root[data-rgbkrk-theme="shadcn"] code[data-variant="soft"],
+:root[data-rgbkrk-theme="shadcn"] :not(pre) > code {
 	background: var(--rgbkrk-code-bg);
+	color: var(--semantic-color-text-code);
 	border: 1px solid var(--rgbkrk-code-border);
 	border-radius: 4px;
 }
