@@ -199,24 +199,24 @@
 	color: #60a5fa;
 }
 @media (prefers-color-scheme: light) {
-	.editorHost :global(.wg-t-keyword) {
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-keyword) {
 		color: #7e22ce;
 	}
-	.editorHost :global(.wg-t-string),
-	.editorHost :global(.wg-t-literal) {
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-string),
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-literal) {
 		color: #15803d;
 	}
-	.editorHost :global(.wg-t-number),
-	.editorHost :global(.wg-t-bool),
-	.editorHost :global(.wg-t-atom) {
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-number),
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-bool),
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-atom) {
 		color: #c2410c;
 	}
-	.editorHost :global(.wg-t-type),
-	.editorHost :global(.wg-t-class) {
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-type),
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-class) {
 		color: #0369a1;
 	}
-	.editorHost :global(.wg-t-def),
-	.editorHost :global(.wg-t-prop) {
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-def),
+	:global(html:not([data-color-scheme="dark"])) .editorHost :global(.wg-t-prop) {
 		color: #1d4ed8;
 	}
 }

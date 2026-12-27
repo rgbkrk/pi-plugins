@@ -96,17 +96,30 @@
 	background: var(--voice-danger, #dc2626);
 }
 
+:global(html[data-color-scheme="dark"]) .wrap,
+:global(html[data-color-scheme="dark"]) .waveBar {
+	--voice-danger: #f87171;
+}
+:global(html[data-color-scheme="dark"]) .recordingBtn,
+:global(html[data-color-scheme="dark"]) .errorPill {
+	color: #f87171;
+	border-color: #f87171;
+}
+:global(html[data-color-scheme="dark"]) .pulse {
+	background: #f87171;
+}
+
 @media (prefers-color-scheme: dark) {
-	.wrap,
-	.waveBar {
+	:global(html:not([data-color-scheme="light"])) .wrap,
+	:global(html:not([data-color-scheme="light"])) .waveBar {
 		--voice-danger: #f87171;
 	}
-	.recordingBtn,
-	.errorPill {
+	:global(html:not([data-color-scheme="light"])) .recordingBtn,
+	:global(html:not([data-color-scheme="light"])) .errorPill {
 		color: #f87171;
 		border-color: #f87171;
 	}
-	.pulse {
+	:global(html:not([data-color-scheme="light"])) .pulse {
 		background: #f87171;
 	}
 }

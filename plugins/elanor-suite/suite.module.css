@@ -136,8 +136,48 @@
 	font-family: Georgia, "Times New Roman", serif;
 }
 
+:global(html[data-color-scheme="dark"]) .pane[data-suite-skin="shadcn"] {
+	--semantic-color-background-canvas: #171717;
+	--semantic-color-background-surface: #1e1e1e;
+	--semantic-color-background-fill-primary: #fafafa;
+	--semantic-color-background-fill-primary-hover: #e5e5e5;
+	--semantic-color-background-fill-primary-active: #d4d4d4;
+	--semantic-color-background-fill-primary-information: #fafafa;
+	--semantic-color-background-fill-primary-information-hover: #e5e5e5;
+	--semantic-color-background-fill-primary-information-active: #d4d4d4;
+	--semantic-color-text-on-primary-fill: #171717;
+	--semantic-color-background-fill-secondary: #2e1f47;
+	--semantic-color-background-fill-secondary-hover: #3b285c;
+	--semantic-color-background-fill-secondary-active: #4c3575;
+	--semantic-color-background-fill-secondary-information: #2e1f47;
+	--semantic-color-background-fill-secondary-information-hover: #3b285c;
+	--semantic-color-background-fill-secondary-information-active: #4c3575;
+	--semantic-color-background-fill-ghost-hover: rgba(196, 181, 253, 0.12);
+	--semantic-color-background-fill-ghost-active: rgba(196, 181, 253, 0.2);
+	--semantic-color-background-fill-ghost-information-hover: rgba(196, 181, 253, 0.12);
+	--semantic-color-background-fill-ghost-information-active: rgba(196, 181, 253, 0.2);
+	--semantic-color-text-on-secondary-fill: #ddd6fe;
+	--semantic-color-text-on-secondary-fill-information: #ddd6fe;
+	--semantic-color-text-information: #c4b5fd;
+	--semantic-color-background-checkbox: #1e1e1e;
+	--semantic-color-background-checkbox-selected: #fafafa;
+	--semantic-color-background-switch: #404040;
+	--semantic-color-background-switch-selected: #fafafa;
+	--semantic-color-background-switch-knob: #171717;
+	--semantic-color-border-primary: #404040;
+	--semantic-color-border-secondary: #2e2e2e;
+	--semantic-color-text-primary: #fafafa;
+	--semantic-color-text-secondary: #a1a1aa;
+	--semantic-color-text-code: #e4e4e7;
+	--semantic-color-text-link: #c4b5fd;
+	--rgbkrk-input-bg: #1e1e1e;
+	--rgbkrk-input-border: #393939;
+	--rgbkrk-code-bg: #27272a;
+	--rgbkrk-code-border: #3f3f46;
+}
+
 @media (prefers-color-scheme: dark) {
-	.pane[data-suite-skin="shadcn"] {
+	:global(html:not([data-color-scheme="light"])) .pane[data-suite-skin="shadcn"] {
 		--semantic-color-background-canvas: #171717;
 		--semantic-color-background-surface: #262626;
 		--semantic-color-background-fill-primary: #fafafa;

@@ -1,3 +1,9 @@
+## [0.6.3]
+
+### Fixed
+
+- Synced explicit Pi Roam `html[data-color-scheme="dark"|"light"]` preference (alongside OS `prefers-color-scheme`) across `elanor-suite/suite.module.css`, `composer/composer.module.css`, and `voice/voice.module.css` so **Elanor Elements**, syntax highlighting, and voice indicators adapt immediately when Pi Roam's theme is switched independently of macOS.
+
 ## [0.6.2]
 
 ### Fixed
