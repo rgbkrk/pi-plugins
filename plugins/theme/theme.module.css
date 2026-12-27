@@ -1,16 +1,44 @@
-/* Global shadcn + nteract token layer scoped to html[data-rgbkrk-theme="shadcn"] (CSP-safe CSS module). */
+/*
+ * Global shadcn + nteract visual theme for Pi Roam, scoped to :root[data-rgbkrk-theme="shadcn"].
+ * Pure CSS Module (CSP-safe under style-src 'self'). Respects both OS prefers-color-scheme and
+ * Pi Roam's explicit Theme preference (html[data-color-scheme="light"|"dark"] / data-theme).
+ */
 
-:global(html[data-rgbkrk-theme="shadcn"]) {
+/* ==========================================================================
+   1. Light Palette & Semantic Tokens (nteract Classic Light + shadcn)
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"],
+:root[data-rgbkrk-theme="shadcn"][data-color-scheme="light"],
+:root[data-rgbkrk-theme="shadcn"][data-theme="light"] {
+	color-scheme: light;
+
+	/* Core neutral surfaces */
 	--semantic-color-background-canvas: #ffffff;
-	--semantic-color-background-surface: #ffffff;
+	--semantic-color-background-surface: #fafafa;
+	--semantic-color-background-activity: rgba(23, 23, 23, 0.035);
+	--semantic-color-background-backdrop: rgba(23, 23, 23, 0.22);
+	--semantic-color-background-skeleton: #efefef;
+
+	/* Primary: Kyle's deep charcoal (#262626) */
 	--semantic-color-background-fill-primary: #262626;
 	--semantic-color-background-fill-primary-hover: #171717;
 	--semantic-color-background-fill-primary-active: #0a0a0a;
 	--semantic-color-background-fill-primary-information: #262626;
 	--semantic-color-background-fill-primary-information-hover: #171717;
 	--semantic-color-background-fill-primary-information-active: #0a0a0a;
+	--semantic-color-background-fill-primary-neutral: #525252;
+	--semantic-color-background-fill-primary-neutral-hover: #404040;
+	--semantic-color-background-fill-primary-neutral-active: #262626;
 	--semantic-color-text-on-primary-fill: #fafafa;
+	--semantic-color-icon-on-primary-fill: #fafafa;
+	--semantic-color-background-fill-inverse: #171717;
+	--semantic-color-background-fill-inverse-hover: #262626;
+	--semantic-color-background-fill-inverse-active: #404040;
+	--semantic-color-text-on-inverse-fill: #fafafa;
+	--semantic-color-icon-on-inverse-fill: #fafafa;
 
+	/* Secondary & information: refined soft purple (#f5f3ff / #5b21b6) */
 	--semantic-color-background-fill-secondary: #f5f3ff;
 	--semantic-color-background-fill-secondary-hover: #ede9fe;
 	--semantic-color-background-fill-secondary-active: #ddd6fe;
@@ -21,37 +49,195 @@
 	--semantic-color-background-fill-ghost-active: #ede9fe;
 	--semantic-color-background-fill-ghost-information-hover: #f5f3ff;
 	--semantic-color-background-fill-ghost-information-active: #ede9fe;
+	--semantic-color-background-fill-ghost-neutral-hover: rgba(23, 23, 23, 0.05);
+	--semantic-color-background-fill-ghost-neutral-active: rgba(23, 23, 23, 0.09);
 
 	--semantic-color-text-on-secondary-fill: #5b21b6;
 	--semantic-color-text-on-secondary-fill-information: #5b21b6;
+	--semantic-color-icon-on-secondary-fill: #5b21b6;
+	--semantic-color-icon-on-secondary-fill-information: #5b21b6;
 	--semantic-color-text-information: #6d28d9;
+	--semantic-color-icon-information: #6d28d9;
+	--semantic-color-text-link: #5b21b6;
+	--semantic-color-icon-link: #5b21b6;
+	--semantic-color-border-information: #8b5cf6;
 
+	/* Selected state & shadcn form controls */
+	--semantic-color-background-fill-selected: #262626;
+	--semantic-color-background-fill-selected-hover: #171717;
+	--semantic-color-background-fill-selected-active: #0a0a0a;
+	--semantic-color-icon-on-selected-fill: #fafafa;
 	--semantic-color-background-checkbox: #ffffff;
 	--semantic-color-background-checkbox-selected: #262626;
 	--semantic-color-background-switch: #e5e5e5;
 	--semantic-color-background-switch-selected: #262626;
 	--semantic-color-background-switch-knob: #ffffff;
 
+	/* Hairlines & ink */
 	--semantic-color-border-primary: #d4d4d4;
 	--semantic-color-border-secondary: #e5e5e5;
+	--semantic-color-border-edge: #e5e5e5;
 	--semantic-color-text-primary: #171717;
 	--semantic-color-text-secondary: #737373;
-	--semantic-color-text-link: #5b21b6;
+	--semantic-color-icon-primary: #171717;
+	--semantic-color-icon-secondary: #737373;
+
+	/* Subtle focus rings */
+	--semantic-color-focus-ring: #737373;
+	--semantic-color-focus-halo: rgba(115, 115, 115, 0.22);
+	--semantic-dimension-border-width-focus-halo: 2px;
+	--semantic-dimension-border-width-focus-ring: 1.5px;
+
+	/* shadcn geometry & restrained elevation */
 	--semantic-dimension-radius-small: 6px;
 	--semantic-dimension-radius-medium: 8px;
+	--semantic-dimension-radius-large: 10px;
+	--semantic-shadow-popup: 0 4px 12px -2px rgba(0, 0, 0, 0.08), 0 2px 4px -2px rgba(0, 0, 0, 0.04);
+	--semantic-shadow-sticky: 0 1px 3px 0 rgba(0, 0, 0, 0.06);
+
+	/* Theme-local neutral tokens for inputs, code, chrome & popovers */
+	--rgbkrk-input-bg: #ffffff;
+	--rgbkrk-input-bg-hover: #fafafa;
+	--rgbkrk-input-border: #e5e5e5;
+	--rgbkrk-input-border-hover: #d4d4d4;
+	--rgbkrk-input-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.03);
+	--rgbkrk-primary-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.08);
+	--rgbkrk-code-bg: #f5f5f5;
+	--rgbkrk-code-border: #e5e5e5;
+	--rgbkrk-rail-bg: #fafafa;
+	--rgbkrk-band-bg: #fafafa;
+	--rgbkrk-popover-bg: #ffffff;
+	--rgbkrk-item-hover: #f5f5f5;
+	--rgbkrk-item-active: #ebebeb;
+	--rgbkrk-tab-accent: #5b21b6;
+}
+
+/* ==========================================================================
+   2. Dark Palette & Semantic Tokens (nteract Classic Dark + shadcn)
+      Applies for explicit dark preference OR OS dark when not explicit light.
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"][data-color-scheme="dark"],
+:root[data-rgbkrk-theme="shadcn"][data-theme="dark"] {
+	color-scheme: dark;
+
+	--semantic-color-background-canvas: #171717;
+	--semantic-color-background-surface: #1e1e1e;
+	--semantic-color-background-activity: rgba(250, 250, 250, 0.04);
+	--semantic-color-background-backdrop: rgba(0, 0, 0, 0.55);
+	--semantic-color-background-skeleton: #2a2a2a;
+
+	/* Primary: crisp near-white (#fafafa) */
+	--semantic-color-background-fill-primary: #fafafa;
+	--semantic-color-background-fill-primary-hover: #e5e5e5;
+	--semantic-color-background-fill-primary-active: #d4d4d4;
+	--semantic-color-background-fill-primary-information: #fafafa;
+	--semantic-color-background-fill-primary-information-hover: #e5e5e5;
+	--semantic-color-background-fill-primary-information-active: #d4d4d4;
+	--semantic-color-background-fill-primary-neutral: #a1a1aa;
+	--semantic-color-background-fill-primary-neutral-hover: #d4d4d8;
+	--semantic-color-background-fill-primary-neutral-active: #e4e4e7;
+	--semantic-color-text-on-primary-fill: #171717;
+	--semantic-color-icon-on-primary-fill: #171717;
+	--semantic-color-background-fill-inverse: #fafafa;
+	--semantic-color-background-fill-inverse-hover: #e5e5e5;
+	--semantic-color-background-fill-inverse-active: #d4d4d4;
+	--semantic-color-text-on-inverse-fill: #171717;
+	--semantic-color-icon-on-inverse-fill: #171717;
+
+	/* Secondary & information: deep violet (#2e1f47 / #ddd6fe) */
+	--semantic-color-background-fill-secondary: #2e1f47;
+	--semantic-color-background-fill-secondary-hover: #3b285c;
+	--semantic-color-background-fill-secondary-active: #4c3575;
+	--semantic-color-background-fill-secondary-information: #2e1f47;
+	--semantic-color-background-fill-secondary-information-hover: #3b285c;
+	--semantic-color-background-fill-secondary-information-active: #4c3575;
+	--semantic-color-background-fill-ghost-hover: rgba(196, 181, 253, 0.12);
+	--semantic-color-background-fill-ghost-active: rgba(196, 181, 253, 0.2);
+	--semantic-color-background-fill-ghost-information-hover: rgba(196, 181, 253, 0.12);
+	--semantic-color-background-fill-ghost-information-active: rgba(196, 181, 253, 0.2);
+	--semantic-color-background-fill-ghost-neutral-hover: rgba(250, 250, 250, 0.06);
+	--semantic-color-background-fill-ghost-neutral-active: rgba(250, 250, 250, 0.11);
+
+	--semantic-color-text-on-secondary-fill: #ddd6fe;
+	--semantic-color-text-on-secondary-fill-information: #ddd6fe;
+	--semantic-color-icon-on-secondary-fill: #ddd6fe;
+	--semantic-color-icon-on-secondary-fill-information: #ddd6fe;
+	--semantic-color-text-information: #c4b5fd;
+	--semantic-color-icon-information: #c4b5fd;
+	--semantic-color-text-link: #c4b5fd;
+	--semantic-color-icon-link: #c4b5fd;
+	--semantic-color-border-information: #a78bfa;
+
+	/* Selected state & shadcn form controls */
+	--semantic-color-background-fill-selected: #fafafa;
+	--semantic-color-background-fill-selected-hover: #e5e5e5;
+	--semantic-color-background-fill-selected-active: #d4d4d4;
+	--semantic-color-icon-on-selected-fill: #171717;
+	--semantic-color-background-checkbox: #1e1e1e;
+	--semantic-color-background-checkbox-selected: #fafafa;
+	--semantic-color-background-switch: #404040;
+	--semantic-color-background-switch-selected: #fafafa;
+	--semantic-color-background-switch-knob: #171717;
+
+	/* Hairlines & ink */
+	--semantic-color-border-primary: #404040;
+	--semantic-color-border-secondary: #2e2e2e;
+	--semantic-color-border-edge: #2e2e2e;
+	--semantic-color-text-primary: #fafafa;
+	--semantic-color-text-secondary: #a1a1aa;
+	--semantic-color-icon-primary: #fafafa;
+	--semantic-color-icon-secondary: #a1a1aa;
+
+	/* Subtle focus rings & elevation */
+	--semantic-color-focus-ring: #737373;
+	--semantic-color-focus-halo: rgba(161, 161, 170, 0.28);
+	--semantic-shadow-popup: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 0 2px 6px -2px rgba(0, 0, 0, 0.35);
+	--semantic-shadow-sticky: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
+
+	/* Theme-local neutral tokens */
+	--rgbkrk-input-bg: #1e1e1e;
+	--rgbkrk-input-bg-hover: #242424;
+	--rgbkrk-input-border: #393939;
+	--rgbkrk-input-border-hover: #525252;
+	--rgbkrk-input-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+	--rgbkrk-primary-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+	--rgbkrk-code-bg: #202020;
+	--rgbkrk-code-border: #2e2e2e;
+	--rgbkrk-rail-bg: #1b1b1b;
+	--rgbkrk-band-bg: #1e1e1e;
+	--rgbkrk-popover-bg: #202020;
+	--rgbkrk-item-hover: #2a2a2a;
+	--rgbkrk-item-active: #333333;
+	--rgbkrk-tab-accent: #c4b5fd;
 }
 
 @media (prefers-color-scheme: dark) {
-	:global(html[data-rgbkrk-theme="shadcn"]) {
+	:root[data-rgbkrk-theme="shadcn"]:not([data-color-scheme="light"]):not([data-theme="light"]) {
+		color-scheme: dark;
+
 		--semantic-color-background-canvas: #171717;
-		--semantic-color-background-surface: #222222;
+		--semantic-color-background-surface: #1e1e1e;
+		--semantic-color-background-activity: rgba(250, 250, 250, 0.04);
+		--semantic-color-background-backdrop: rgba(0, 0, 0, 0.55);
+		--semantic-color-background-skeleton: #2a2a2a;
+
 		--semantic-color-background-fill-primary: #fafafa;
 		--semantic-color-background-fill-primary-hover: #e5e5e5;
 		--semantic-color-background-fill-primary-active: #d4d4d4;
 		--semantic-color-background-fill-primary-information: #fafafa;
 		--semantic-color-background-fill-primary-information-hover: #e5e5e5;
 		--semantic-color-background-fill-primary-information-active: #d4d4d4;
+		--semantic-color-background-fill-primary-neutral: #a1a1aa;
+		--semantic-color-background-fill-primary-neutral-hover: #d4d4d8;
+		--semantic-color-background-fill-primary-neutral-active: #e4e4e7;
 		--semantic-color-text-on-primary-fill: #171717;
+		--semantic-color-icon-on-primary-fill: #171717;
+		--semantic-color-background-fill-inverse: #fafafa;
+		--semantic-color-background-fill-inverse-hover: #e5e5e5;
+		--semantic-color-background-fill-inverse-active: #d4d4d4;
+		--semantic-color-text-on-inverse-fill: #171717;
+		--semantic-color-icon-on-inverse-fill: #171717;
 
 		--semantic-color-background-fill-secondary: #2e1f47;
 		--semantic-color-background-fill-secondary-hover: #3b285c;
@@ -63,34 +249,286 @@
 		--semantic-color-background-fill-ghost-active: rgba(196, 181, 253, 0.2);
 		--semantic-color-background-fill-ghost-information-hover: rgba(196, 181, 253, 0.12);
 		--semantic-color-background-fill-ghost-information-active: rgba(196, 181, 253, 0.2);
+		--semantic-color-background-fill-ghost-neutral-hover: rgba(250, 250, 250, 0.06);
+		--semantic-color-background-fill-ghost-neutral-active: rgba(250, 250, 250, 0.11);
 
 		--semantic-color-text-on-secondary-fill: #ddd6fe;
 		--semantic-color-text-on-secondary-fill-information: #ddd6fe;
+		--semantic-color-icon-on-secondary-fill: #ddd6fe;
+		--semantic-color-icon-on-secondary-fill-information: #ddd6fe;
 		--semantic-color-text-information: #c4b5fd;
+		--semantic-color-icon-information: #c4b5fd;
+		--semantic-color-text-link: #c4b5fd;
+		--semantic-color-icon-link: #c4b5fd;
+		--semantic-color-border-information: #a78bfa;
 
-		--semantic-color-background-checkbox: #222222;
+		--semantic-color-background-fill-selected: #fafafa;
+		--semantic-color-background-fill-selected-hover: #e5e5e5;
+		--semantic-color-background-fill-selected-active: #d4d4d4;
+		--semantic-color-icon-on-selected-fill: #171717;
+		--semantic-color-background-checkbox: #1e1e1e;
 		--semantic-color-background-checkbox-selected: #fafafa;
 		--semantic-color-background-switch: #404040;
 		--semantic-color-background-switch-selected: #fafafa;
 		--semantic-color-background-switch-knob: #171717;
 
-		--semantic-color-border-primary: #3f3f46;
+		--semantic-color-border-primary: #404040;
 		--semantic-color-border-secondary: #2e2e2e;
+		--semantic-color-border-edge: #2e2e2e;
 		--semantic-color-text-primary: #fafafa;
 		--semantic-color-text-secondary: #a1a1aa;
-		--semantic-color-text-link: #c4b5fd;
+		--semantic-color-icon-primary: #fafafa;
+		--semantic-color-icon-secondary: #a1a1aa;
+
+		--semantic-color-focus-ring: #737373;
+		--semantic-color-focus-halo: rgba(161, 161, 170, 0.28);
+		--semantic-shadow-popup: 0 8px 24px -4px rgba(0, 0, 0, 0.5), 0 2px 6px -2px rgba(0, 0, 0, 0.35);
+		--semantic-shadow-sticky: 0 1px 3px 0 rgba(0, 0, 0, 0.35);
+
+		--rgbkrk-input-bg: #1e1e1e;
+		--rgbkrk-input-bg-hover: #242424;
+		--rgbkrk-input-border: #393939;
+		--rgbkrk-input-border-hover: #525252;
+		--rgbkrk-input-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.25);
+		--rgbkrk-primary-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.3);
+		--rgbkrk-code-bg: #202020;
+		--rgbkrk-code-border: #2e2e2e;
+		--rgbkrk-rail-bg: #1b1b1b;
+		--rgbkrk-band-bg: #1e1e1e;
+		--rgbkrk-popover-bg: #202020;
+		--rgbkrk-item-hover: #2a2a2a;
+		--rgbkrk-item-active: #333333;
+		--rgbkrk-tab-accent: #c4b5fd;
 	}
 }
 
-/* Crisp shadcn button & input discipline globally while theme is enabled. */
-:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="secondary"]) {
-	border: 1px solid var(--semantic-color-border-secondary);
+/* ==========================================================================
+   3. Crisp 1px Hairline-Divided Sidebar Rail
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"] [data-coding-sidebar],
+:root[data-rgbkrk-theme="shadcn"] [data-coding-drawer] {
+	background: var(--rgbkrk-rail-bg);
+	border-inline-end: 1px solid var(--semantic-color-border-secondary);
 }
 
-:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="primary"]),
-:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="secondary"]),
-:global(html[data-rgbkrk-theme="shadcn"] button[data-hierarchy="tertiary"]) {
+:root[data-rgbkrk-theme="shadcn"] [data-coding-rail-foot] {
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-coding-splitter] {
+	background: var(--semantic-color-border-secondary);
+	transition: background-color 150ms ease-out;
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-coding-splitter]:hover {
+	background: var(--semantic-color-border-primary);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-coding-row] {
 	border-radius: 6px;
+	transition: background-color 120ms ease-out;
+}
+
+/* ==========================================================================
+   4. Pane Tab Bar, Strip & Split Dividers (Flat 1px Hairlines)
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"] [data-pane-tabs],
+:root[data-rgbkrk-theme="shadcn"] [data-coding-strip] {
+	background: var(--rgbkrk-band-bg);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-pane-tabs][data-focused] [data-pane-tab][data-active]::before {
+	border-block-start-color: var(--rgbkrk-tab-accent);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-pane-header] {
+	background: var(--semantic-color-background-canvas);
+	border-block-end: 1px solid var(--semantic-color-border-secondary);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-pane-divider] {
+	background: var(--semantic-color-border-secondary);
+	transition: background-color 150ms ease-out;
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-pane-divider]:hover {
+	background: var(--semantic-color-border-primary);
+}
+
+/* ==========================================================================
+   5. Transcript Chrome, Composer & Code Surfaces
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"] [data-composer-field] {
+	background: var(--rgbkrk-input-bg);
+	border: 1px solid var(--rgbkrk-input-border);
+	border-radius: 6px;
+	box-shadow: var(--rgbkrk-input-shadow);
+	transition:
+		border-color 150ms ease-out,
+		box-shadow 150ms ease-out,
+		background-color 150ms ease-out;
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-composer-field]:hover:not([data-disabled]) {
+	background: var(--rgbkrk-input-bg);
+	border-color: var(--rgbkrk-input-border-hover);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-composer-field]:focus-within {
+	background: var(--rgbkrk-input-bg);
+	border-color: var(--semantic-color-focus-ring);
+	box-shadow: 0 0 0 2px var(--semantic-color-focus-halo);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-code-snippet] {
+	background: var(--rgbkrk-code-bg);
+	border: 1px solid var(--rgbkrk-code-border);
+	border-radius: 6px;
+}
+
+:root[data-rgbkrk-theme="shadcn"] code[data-variant="soft"] {
+	background: var(--rgbkrk-code-bg);
+	border: 1px solid var(--rgbkrk-code-border);
+	border-radius: 4px;
+}
+
+/* ==========================================================================
+   6. shadcn 6px Buttons, Inputs, Textareas, Popovers, Menus & Dialogs
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"] button[data-hierarchy="primary"],
+:root[data-rgbkrk-theme="shadcn"] button[data-hierarchy="secondary"],
+:root[data-rgbkrk-theme="shadcn"] button[data-hierarchy="tertiary"],
+:root[data-rgbkrk-theme="shadcn"] [data-icon-button] {
+	border-radius: 6px;
+}
+
+:root[data-rgbkrk-theme="shadcn"] button[data-hierarchy="primary"] {
+	box-shadow: var(--rgbkrk-primary-shadow);
+}
+
+:root[data-rgbkrk-theme="shadcn"] button[data-hierarchy="secondary"] {
+	border: 1px solid var(--semantic-color-border-secondary);
+	box-shadow: var(--rgbkrk-input-shadow);
+}
+
+:root[data-rgbkrk-theme="shadcn"]
+	input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]),
+:root[data-rgbkrk-theme="shadcn"] textarea,
+:root[data-rgbkrk-theme="shadcn"] select {
+	background: var(--rgbkrk-input-bg);
+	border: 1px solid var(--rgbkrk-input-border);
+	border-radius: 6px;
+	box-shadow: var(--rgbkrk-input-shadow);
+	transition:
+		border-color 150ms ease-out,
+		box-shadow 150ms ease-out,
+		background-color 150ms ease-out;
+}
+
+:root[data-rgbkrk-theme="shadcn"]
+	input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not(
+		[type="hidden"]
+	):hover:not(:disabled),
+:root[data-rgbkrk-theme="shadcn"] textarea:hover:not(:disabled),
+:root[data-rgbkrk-theme="shadcn"] select:hover:not(:disabled) {
+	background: var(--rgbkrk-input-bg-hover);
+	border-color: var(--rgbkrk-input-border-hover);
+}
+
+:root[data-rgbkrk-theme="shadcn"]
+	input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):not([type="hidden"]):focus,
+:root[data-rgbkrk-theme="shadcn"] textarea:focus,
+:root[data-rgbkrk-theme="shadcn"] select:focus {
+	background: var(--rgbkrk-input-bg);
+	border-color: var(--semantic-color-focus-ring);
+	outline: none;
+	box-shadow: 0 0 0 2px var(--semantic-color-focus-halo);
+}
+
+/* Popovers, menus, dropdowns & dialogs */
+:root[data-rgbkrk-theme="shadcn"] [role="menu"],
+:root[data-rgbkrk-theme="shadcn"] [role="listbox"],
+:root[data-rgbkrk-theme="shadcn"] [data-suggestions],
+:root[data-rgbkrk-theme="shadcn"] [data-composer-send-menu],
+:root[data-rgbkrk-theme="shadcn"] [data-corner-popup],
+:root[data-rgbkrk-theme="shadcn"] [data-coding-things-popup],
+:root[data-rgbkrk-theme="shadcn"] [data-coding-elevated-popup],
+:root[data-rgbkrk-theme="shadcn"] [data-composer-more-popup] {
+	background: var(--rgbkrk-popover-bg);
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 6px;
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [role="menuitem"],
+:root[data-rgbkrk-theme="shadcn"] [role="option"] {
+	border-radius: 4px;
+}
+
+:root[data-rgbkrk-theme="shadcn"] [role="menuitem"][data-highlighted],
+:root[data-rgbkrk-theme="shadcn"] [role="option"][data-highlighted] {
+	background: var(--rgbkrk-item-hover);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [role="menuitem"]:active:not([data-disabled]),
+:root[data-rgbkrk-theme="shadcn"] [role="option"]:active:not([data-disabled]) {
+	background: var(--rgbkrk-item-active);
+}
+
+:root[data-rgbkrk-theme="shadcn"] [role="dialog"],
+:root[data-rgbkrk-theme="shadcn"] [role="alertdialog"] {
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 8px;
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+/* ==========================================================================
+   7. Tabular Monospace Metadata (nteract Editorial Clarity)
+   ========================================================================== */
+
+:root[data-rgbkrk-theme="shadcn"] [data-coding-session-time],
+:root[data-rgbkrk-theme="shadcn"] [data-step-time],
+:root[data-rgbkrk-theme="shadcn"] [data-figure-value],
+:root[data-rgbkrk-theme="shadcn"] [data-upload-size],
+:root[data-rgbkrk-theme="shadcn"] [data-coding-inbox-badge],
+:root[data-rgbkrk-theme="shadcn"] [data-coding-inbox-count],
+:root[data-rgbkrk-theme="shadcn"] [data-plugins-count],
+:root[data-rgbkrk-theme="shadcn"] time,
+:root[data-rgbkrk-theme="shadcn"] kbd {
+	font-family: var(--semantic-font-family-code);
+	font-variant-numeric: tabular-nums;
+	letter-spacing: -0.01em;
+}
+
+:root[data-rgbkrk-theme="shadcn"] [data-composer-figures],
+:root[data-rgbkrk-theme="shadcn"] [data-transcript-answer-foot],
+:root[data-rgbkrk-theme="shadcn"] table {
+	font-variant-numeric: tabular-nums;
+}
+
+/* ==========================================================================
+   8. Accessibility: High Contrast & Forced Colors
+   ========================================================================== */
+
+@media (prefers-contrast: more) {
+	:root[data-rgbkrk-theme="shadcn"] {
+		--semantic-color-border-secondary: var(--semantic-color-border-primary);
+		--rgbkrk-input-border: var(--semantic-color-border-primary);
+	}
+}
+
+@media (forced-colors: active) {
+	:root[data-rgbkrk-theme="shadcn"] [data-composer-field],
+	:root[data-rgbkrk-theme="shadcn"] [role="menu"],
+	:root[data-rgbkrk-theme="shadcn"] [role="listbox"],
+	:root[data-rgbkrk-theme="shadcn"] [role="dialog"],
+	:root[data-rgbkrk-theme="shadcn"] [role="alertdialog"] {
+		box-shadow: none;
+	}
 }
 
 .marker {

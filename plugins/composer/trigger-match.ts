@@ -51,13 +51,13 @@ export function findActiveTrigger(
 	const enclosing = resolved.parentAt(resolved.depth);
 	if (enclosing.node.type !== Paragraph.type) return null;
 
-	const paraInnerStart = enclosing.pos + 1;
+	const paraInnerStart = enclosing.before + 1;
 	if (caretPos <= paraInnerStart) return null;
 
 	// Walk the paragraph's content up to `caretPos`, tracking the last contiguous text run since any MentionLeaf or LineBreak.
 	let runText = "";
 	let runStart = paraInnerStart;
-	let precededBy: "doc-start" | "line-start" | "chip" = enclosing.pos === 0 ? "doc-start" : "line-start";
+	let precededBy: "doc-start" | "line-start" | "chip" = enclosing.before === 0 ? "doc-start" : "line-start";
 	let caretInCode = false;
 
 	let cursor = paraInnerStart;

@@ -153,7 +153,7 @@ function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
 		sentRef.current = true;
 		void overlap((ctx) =>
 			sender.submit(
-				{ parts: item.parts, whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
+				{ parts: [...item.parts], whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
 				ctx,
 			),
 		).finally(() => {
@@ -481,7 +481,7 @@ export function WordgardComposer(props: ComposerProps) {
 		const from = sel.from;
 		const to = sel.to;
 
-		const nodes: Token[] = [];
+		const nodes: WGNode[] = [];
 		const segments = typeof value === "string" ? [value] : value;
 
 		// Add a leading space if inserting directly after non-whitespace text.
@@ -637,8 +637,8 @@ export function WordgardComposer(props: ComposerProps) {
 				const resolved = wg.state.doc.resolve(sel.head);
 				if (resolved.depth < 1) return;
 				const enc = resolved.parentAt(resolved.depth);
-				targetFrom = enc.pos + 1;
-				targetTo = enc.pos + enc.node.length - 1;
+				targetFrom = enc.before + 1;
+				targetTo = enc.after - 1;
 				// Ensure the target paragraph itself contains no MentionLeaf chips before replacing.
 				let paraHasChip = false;
 				wg.state.doc.iterate(targetFrom, targetTo, (node) => {
@@ -725,7 +725,7 @@ export function WordgardComposer(props: ComposerProps) {
 				subject: choice.subject,
 				label: choice.label,
 			};
-			const nodes: Token[] = [MentionLeaf.of(leafVal), Leaf.text(" ")];
+			const nodes: WGNode[] = [MentionLeaf.of(leafVal), Leaf.text(" ")];
 			wg.dispatch({
 				changes: { from, to, insert: nodes },
 				selection: GardSelection.Text.create({
@@ -793,8 +793,8 @@ export function WordgardComposer(props: ComposerProps) {
 			if (!m) return false;
 			const lang = m[1] ?? "";
 			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
-			const start = enclosing.pos;
-			const end = enclosing.pos + enclosing.node.length;
+			const start = enclosing.before;
+			const end = enclosing.after;
 			const atDocEnd = end >= wg.state.doc.length;
 			const inserted = atDocEnd
 				? [CodeBlock.withMarks(blockMarks).create([]), Paragraph.create([])]
@@ -811,7 +811,7 @@ export function WordgardComposer(props: ComposerProps) {
 			const resolved = doc.resolve(head);
 			for (let d = resolved.depth; d > 0; d -= 1) {
 				const p = resolved.parentAt(d);
-				if (p.node.type === CodeBlock.type) return { node: p.node, pos: p.pos };
+				if (p.node.type === CodeBlock.type) return { node: p.node, pos: p.before };
 			}
 			return null;
 		};

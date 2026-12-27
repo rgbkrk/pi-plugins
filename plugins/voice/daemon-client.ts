@@ -28,17 +28,29 @@ type PendingCall = {
 /** Persistent `voice -q serve` JSON-RPC 2.0 client. */
 class VoiceServeClient {
 	private child: ChildProcessWithoutNullStreams | null = null;
+	private rl: readline.Interface | null = null;
 	private nextId = 1;
 	private pending = new Map<number, PendingCall>();
+	private readonly onProcessExit = (): void => {
+		this.dispose();
+	};
 
 	private ensureStarted(): ChildProcessWithoutNullStreams {
 		if (this.child !== null && !this.child.killed && this.child.exitCode === null) {
 			return this.child;
 		}
+		if (this.rl !== null) {
+			this.rl.close();
+			this.rl = null;
+		}
 		const child = spawn(voiceBin(), ["-q", "serve"], { stdio: ["pipe", "pipe", "pipe"] });
+		child.stderr.resume();
 		this.child = child;
+		process.off("exit", this.onProcessExit);
+		process.once("exit", this.onProcessExit);
 
 		const rl = readline.createInterface({ input: child.stdout });
+		this.rl = rl;
 		rl.on("line", (line) => {
 			const trimmed = line.trim();
 			if (trimmed === "") return;
@@ -61,7 +73,11 @@ class VoiceServeClient {
 		});
 
 		const failAll = (reason: string) => {
-			if (this.child === child) this.child = null;
+			if (this.rl === rl) this.rl = null;
+			rl.close();
+			if (this.child !== child) return;
+			this.child = null;
+			process.off("exit", this.onProcessExit);
 			for (const [id, call] of this.pending) {
 				clearTimeout(call.timer);
 				call.reject(new Error(reason));
@@ -95,9 +111,20 @@ class VoiceServeClient {
 	}
 
 	dispose(): void {
+		process.off("exit", this.onProcessExit);
+		const rl = this.rl;
+		this.rl = null;
+		if (rl !== null) {
+			rl.close();
+		}
 		const child = this.child;
 		this.child = null;
-		if (child !== null && !child.killed) {
+		for (const [id, call] of this.pending) {
+			clearTimeout(call.timer);
+			call.reject(new Error("voice serve disposed"));
+			this.pending.delete(id);
+		}
+		if (child !== null && !child.killed && child.exitCode === null) {
 			child.kill();
 		}
 	}

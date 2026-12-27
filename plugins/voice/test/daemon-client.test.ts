@@ -27,4 +27,10 @@ describe("voice v0.6 warm serve client", () => {
 		console.log(`voice serve transcribe: cold=${coldMs}ms, warm=${warmMs}ms`);
 		assert.ok(warmMs < coldMs, `expected warm (${warmMs}ms) to be faster than cold (${coldMs}ms)`);
 	});
+
+	it("tears down cleanly on dispose and restarts on the next call", async () => {
+		disposeVoiceServe();
+		const pong = await pingServe();
+		assert.equal(pong, "pong");
+	});
 });

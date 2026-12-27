@@ -4,7 +4,7 @@
 // immediately, hit Enter to store, then attach the annotated PNG screenshot + structured notes to the composer.
 
 import { Button, Chip, Composer, IconButton, TextArea, Tooltip } from "@earendil-works/elanor-react";
-import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type JsonValue, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	CloseIcon,
 	type Command,
@@ -89,7 +89,7 @@ function PageAnnotationsChip({ subject, WithTooltip }: ChipProps<PageAnnotations
 					data-mention-type={PageAnnotationsMention.name}
 					data-page-annotate-chip=""
 					density="compact"
-					semantic="information"
+					semantic="neutral"
 					variant="soft"
 				/>
 			}
@@ -214,15 +214,19 @@ export function AnnotatePageButton({ where, insert }: ComposerButtonProps) {
 												// Ignore preview URL errors.
 											}
 										}
+										const subject: JsonValue =
+											uploaded !== undefined
+												? {
+														items: [...items],
+														summary: "",
+														screenshot: { machine: uploaded.machine, path: uploaded.path },
+													}
+												: { items: [...items], summary: "" };
 										const chip: MentionChip = {
 											kind: "mention",
 											id: chipId,
 											type: PageAnnotationsMention.name,
-											subject: {
-												items,
-												summary: "",
-												...(uploaded !== undefined ? { screenshot: uploaded } : {}),
-											},
+											subject,
 											label: formatPageAnnotationsLabel(items),
 										};
 										insert([chip]);
@@ -238,7 +242,7 @@ export function AnnotatePageButton({ where, insert }: ComposerButtonProps) {
 										kind: "mention",
 										id: crypto.randomUUID(),
 										type: PageAnnotationsMention.name,
-										subject: { items, summary: "" },
+										subject: { items: [...items], summary: "" },
 										label: formatPageAnnotationsLabel(items),
 									};
 									insert([chip]);

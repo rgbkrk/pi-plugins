@@ -4,9 +4,9 @@
 
 import {
 	type Context,
-	type ObjectSelf,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	type Self,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ModelId, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
@@ -37,7 +37,7 @@ type ResolvedModelCall = {
  * valid). Resolves the requested model's definition (`ModelDefinitions`) and live auth (`ModelProvider.authorize`)
  * from any configured `ModelProvider` on this Pi.
  */
-export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
+export function createPolisher(self: Self<PiRoamPrincipal>) {
 	const runtime = self.registry(ServerRuntime);
 	const definitions = self.registry(ModelDefinitions);
 	const asProvider = thingAs(self, ModelProvider);
@@ -57,8 +57,8 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 					await watch.stop();
 					if (!hasModel) continue;
 
-					let def = (await list
-						.definition({ provider: providerId, model: modelId as ModelId }, serverCtx)
+					let def = (await list.definition
+						?.({ provider: providerId, model: modelId as ModelId }, serverCtx)
 						.catch(() => undefined)) as
 						| { api?: string; baseUrl?: string; headers?: Record<string, string> }
 						| undefined;
@@ -70,7 +70,8 @@ export function createPolisher(self: ObjectSelf<PiRoamPrincipal>) {
 							| undefined;
 					}
 
-					const authorized = await ref.authorize({ model: modelId as ModelId }, serverCtx);
+					const authorized = await ref.authorize?.({ model: modelId as ModelId }, serverCtx);
+					if (authorized === undefined) continue;
 					const baseUrl = (authorized.auth.baseUrl ?? def?.baseUrl ?? "").replace(/\/+$/, "");
 					if (baseUrl === "") continue;
 

@@ -7,9 +7,9 @@ import {
 	constant,
 	defineFacet,
 	deny,
-	type ObjectSelf,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	type Self,
 	until,
 } from "@earendil-works/pi-roam/v1";
 import { ModelId, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
@@ -94,7 +94,7 @@ async function callOpenAi(resolved: ResolvedCall, model: string, userPrompt: str
 	return "";
 }
 
-function createRefiner(self: ObjectSelf<PiRoamPrincipal>) {
+function createRefiner(self: Self<PiRoamPrincipal>) {
 	const runtime = self.registry(ServerRuntime);
 	const definitions = self.registry(ModelDefinitions);
 	const asProvider = thingAs(self, ModelProvider);
@@ -114,8 +114,8 @@ function createRefiner(self: ObjectSelf<PiRoamPrincipal>) {
 					await watch.stop();
 					if (!hasModel) continue;
 
-					let def = (await list
-						.definition({ provider: providerId, model: modelId as ModelId }, serverCtx)
+					let def = (await list.definition
+						?.({ provider: providerId, model: modelId as ModelId }, serverCtx)
 						.catch(() => undefined)) as
 						| { api?: string; baseUrl?: string; headers?: Record<string, string> }
 						| undefined;
@@ -127,6 +127,7 @@ function createRefiner(self: ObjectSelf<PiRoamPrincipal>) {
 							| undefined;
 					}
 
+					if (ref.authorize === undefined) continue;
 					const authorized = await ref.authorize({ model: modelId as ModelId }, serverCtx);
 					const baseUrl = (authorized.auth.baseUrl ?? def?.baseUrl ?? "").replace(/\/+$/, "");
 					if (baseUrl === "") continue;

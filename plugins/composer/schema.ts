@@ -86,7 +86,7 @@ function chipDisplayLabel(value: MentionLeafValue): string {
 /** Inline atomic leaf rendering a Pi Roam mention chip (`@file`, `add-to-chat` annotation, `page-annotate`, etc.). */
 export const MentionLeaf = Leaf.Type.define<MentionLeafValue>("MentionChip", {
 	inline: true,
-	toText: (node) => `@${node.param.label}`,
+	toText: (node) => `@${(node.param as MentionLeafValue).label}`,
 	shape: {
 		structure: (value) =>
 			Elt.mk(
@@ -409,8 +409,8 @@ const markdownInputRules: readonly InputRule[] = [
 			if (enclosing.node.type !== Paragraph.type) return null;
 			const lang = match[1]?.text.trim() ?? "";
 			const blockMarks = lang ? CodeBlockLanguage.of(lang).addToSet(Mark.none) : Mark.none;
-			const start = enclosing.pos;
-			const end = enclosing.pos + enclosing.node.length;
+			const start = enclosing.before;
+			const end = enclosing.after;
 			const atDocEnd = end >= state.doc.length;
 			const inserted = atDocEnd
 				? [CodeBlock.withMarks(blockMarks).create([]), Paragraph.create([])]

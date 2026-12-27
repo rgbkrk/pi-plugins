@@ -1,20 +1,20 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { sessionOf } from "@earendil-works/pi-roam/v1";
-import { pageStandIns } from "@earendil-works/pi-roam/v1/testing/page";
+import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/component";
 import type { ComposerSegment } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
-import userEvent from "@testing-library/user-event";
 import { AnnotationMention } from "../contract.ts";
+import { addToChatPlugin } from "../plugin.ts";
 import addToChatWeb, { SelectionAnnotator } from "../web.tsx";
 
 describe("SelectionAnnotator", () => {
 	it("shows Add to chat on assistant text selection, opens inline composer, and inserts an annotation chip", async () => {
 		const inserted: (string | readonly ComposerSegment[])[] = [];
-		const session = sessionOf("01a20000-0000-7000-8000-000000000001");
-		const where = { workspace: session, session };
 
-		const page = await pageStandIns({ plugins: [addToChatWeb] });
+		const page = await componentPage({ facets: [{ name: addToChatPlugin.name, facet: addToChatWeb }] });
+		const session = sessionOf(page.team);
+		const where = { workspace: page.team, session };
 		try {
 			page.render(
 				<div data-attach-drop="">
@@ -62,8 +62,7 @@ describe("SelectionAnnotator", () => {
 				return el as HTMLButtonElement;
 			});
 
-			const user = userEvent.setup({ document });
-			await user.click(trigger);
+			await page.user.click(trigger);
 
 			const input = await waitFor(() => {
 				const el = document.querySelector("[data-add-to-chat-input]");
@@ -71,10 +70,10 @@ describe("SelectionAnnotator", () => {
 				return el as HTMLTextAreaElement;
 			});
 
-			await user.type(input, "What about stale-while-revalidate?");
+			await page.user.type(input, "What about stale-while-revalidate?");
 			const submit = document.querySelector("[data-add-to-chat-submit]") as HTMLButtonElement;
 			assert.ok(submit);
-			await user.click(submit);
+			await page.user.click(submit);
 
 			assert.equal(inserted.length, 1);
 			const segments = inserted[0];
@@ -89,7 +88,7 @@ describe("SelectionAnnotator", () => {
 				note: "What about stale-while-revalidate?",
 			});
 		} finally {
-			await page.close();
+			await closePage();
 		}
 	});
 });

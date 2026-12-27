@@ -1,3 +1,11 @@
+## [0.6.1]
+
+### Fixed & Improved
+
+- **TypeScript 100% green (`npx tsc -p .` → 0 errors across all plugins):** migrated `ObjectSelf` → `Self`, guarded optional `list.definition?.` / `ref.authorize?.`, replaced internal `Pos.Plot.pos` with public `.before`/`.after`, fixed `ChipSemantic`, mutable `JsonValue` chip subjects, and `annotator.test.tsx`.
+- **Voice lifecycle & audio engine (`rgbkrk.voice`):** wired `process.once("exit")` cleanup and `readline` teardown for `voice -q serve` (verified with a new dispose-and-restart test), and migrated browser mic capture from deprecated `createScriptProcessor` to `AudioWorkletNode` with automatic fallback.
+- **Full nteract + shadcn Pi Roam visual revamp (`rgbkrk.theme`):** elevated `plugins/theme/theme.module.css` to style Pi Roam's sidebar rail, pane tab bar, split dividers, transcript & composer chrome, code containers, popovers, menus, dialogs, and tabular monospace metadata with full light/dark parity respecting both OS preference and Pi Roam's explicit `data-color-scheme` / `Theme` setting.
+
 ## [0.6.0]
 
 ### Added

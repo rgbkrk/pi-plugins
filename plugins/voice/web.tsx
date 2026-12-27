@@ -213,7 +213,7 @@ function VoiceTranscriptChip({ subject, WithTooltip }: ChipProps<VoiceTranscript
 					data-mention-type={VoiceTranscriptMention.name}
 					data-voice-transcript-chip=""
 					density="compact"
-					semantic="information"
+					semantic="neutral"
 					variant="soft"
 				/>
 			}
@@ -336,13 +336,108 @@ const MAX_PHRASE_MS = 10_000;
 const ROLLING_POLISH_SENTENCE_MS = 15_000;
 const ROLLING_POLISH_MAX_MS = 25_000;
 const PRE_ROLL_CHUNKS = 3;
+const CAPTURE_BUFFER_SIZE = 4096;
+const WORKLET_PROCESSOR_NAME = "pi-voice-pcm-capture";
+
+const WORKLET_SOURCE = `
+class PiVoicePcmCaptureProcessor extends AudioWorkletProcessor {
+	constructor() {
+		super();
+		this._buffer = new Float32Array(${CAPTURE_BUFFER_SIZE});
+		this._offset = 0;
+	}
+	process(inputs) {
+		const input = inputs[0];
+		const channel = input && input[0];
+		if (!channel || channel.length === 0) return true;
+		let read = 0;
+		while (read < channel.length) {
+			const space = this._buffer.length - this._offset;
+			const take = Math.min(space, channel.length - read);
+			this._buffer.set(channel.subarray(read, read + take), this._offset);
+			this._offset += take;
+			read += take;
+			if (this._offset >= this._buffer.length) {
+				const out = this._buffer;
+				this.port.postMessage(out, [out.buffer]);
+				this._buffer = new Float32Array(${CAPTURE_BUFFER_SIZE});
+				this._offset = 0;
+			}
+		}
+		return true;
+	}
+}
+registerProcessor("${WORKLET_PROCESSOR_NAME}", PiVoicePcmCaptureProcessor);
+`;
+
+/**
+ * Attaches mono PCM capture to `source` via `AudioWorkletNode` (inline Blob URL processor), automatically falling back
+ * to `createScriptProcessor` if `audioWorklet` is unavailable or blocked (e.g. strict CSP on `blob:` URLs).
+ */
+async function attachAudioCapture(
+	context: AudioContext,
+	source: MediaStreamAudioSourceNode,
+	onSamples: (samples: Float32Array) => void,
+): Promise<() => void> {
+	if (
+		typeof AudioWorkletNode !== "undefined" &&
+		context.audioWorklet &&
+		typeof context.audioWorklet.addModule === "function"
+	) {
+		const blob = new Blob([WORKLET_SOURCE], { type: "application/javascript" });
+		const url = URL.createObjectURL(blob);
+		try {
+			await context.audioWorklet.addModule(url);
+			const worklet = new AudioWorkletNode(context, WORKLET_PROCESSOR_NAME, {
+				numberOfInputs: 1,
+				numberOfOutputs: 1,
+				channelCount: 1,
+			});
+			worklet.port.onmessage = (event: MessageEvent) => {
+				if (event.data instanceof Float32Array) {
+					onSamples(event.data);
+				}
+			};
+			source.connect(worklet);
+			worklet.connect(context.destination);
+			return () => {
+				worklet.port.onmessage = null;
+				worklet.port.close();
+				try {
+					worklet.disconnect();
+				} catch {
+					// Ignore disconnect errors during teardown.
+				}
+			};
+		} catch {
+			// Fall back to ScriptProcessorNode if AudioWorklet is unavailable or rejected under CSP.
+		} finally {
+			URL.revokeObjectURL(url);
+		}
+	}
+
+	const processor = context.createScriptProcessor(CAPTURE_BUFFER_SIZE, 1, 1);
+	processor.onaudioprocess = (event) => {
+		onSamples(new Float32Array(event.inputBuffer.getChannelData(0)));
+	};
+	source.connect(processor);
+	processor.connect(context.destination);
+	return () => {
+		processor.onaudioprocess = null;
+		try {
+			processor.disconnect();
+		} catch {
+			// Ignore disconnect errors during teardown.
+		}
+	};
+}
 
 type RecorderSession = {
 	readonly sessionId: string;
 	readonly stream: MediaStream;
 	readonly context: AudioContext;
 	readonly source: MediaStreamAudioSourceNode;
-	readonly processor: ScriptProcessorNode;
+	disconnectProcessor: () => void;
 	readonly sampleRate: number;
 	preRoll: Float32Array[];
 	phraseChunks: Float32Array[];
@@ -607,7 +702,7 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 		if (rec === null) return null;
 		rec.cancelled = cancel;
 		try {
-			rec.processor.disconnect();
+			rec.disconnectProcessor();
 			rec.source.disconnect();
 		} catch {
 			// Ignore disconnect errors during teardown.
@@ -778,17 +873,21 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			setError(t("micUnavailable"));
 			return;
 		}
+		let stream: MediaStream | null = null;
+		let context: AudioContext | null = null;
 		try {
-			const stream = await acquireMicStream();
-			const context = new AudioContext();
+			stream = await acquireMicStream();
+			context = new AudioContext();
+			if (context.state === "suspended") {
+				await context.resume();
+			}
 			const source = context.createMediaStreamSource(stream);
-			const processor = context.createScriptProcessor(4096, 1, 1);
 			const rec: RecorderSession = {
 				sessionId: crypto.randomUUID(),
 				stream,
 				context,
 				source,
-				processor,
+				disconnectProcessor: () => {},
 				sampleRate: context.sampleRate,
 				preRoll: [],
 				phraseChunks: [],
@@ -804,9 +903,8 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 			const onStop = () => void stopAndTranscribe();
 			const onCancel = () => cancelRecording();
 
-			processor.onaudioprocess = (event) => {
+			const handleSamples = (copy: Float32Array) => {
 				if (rec.cancelled) return;
-				const copy = new Float32Array(event.inputBuffer.getChannelData(0));
 				const chunkMs = (copy.length / rec.sampleRate) * 1000;
 				const rms = chunkRms(copy);
 				const threshold = Math.max(0.015, rec.noiseFloor * 2.8);
@@ -857,12 +955,13 @@ function DictateButton({ where, insert, focus }: ComposerButtonProps) {
 				}
 			};
 
-			source.connect(processor);
-			processor.connect(context.destination);
+			rec.disconnectProcessor = await attachAudioCapture(context, source, handleSamples);
 			recorderRef.current = rec;
 			setState("recording");
 			publish("recording", onStop, onCancel);
 		} catch (err) {
+			if (stream !== null) muteMicStream(stream);
+			if (context !== null) void context.close().catch(() => {});
 			setError(err instanceof Error ? err.message : t("micUnavailable"));
 		}
 	}, [t, enqueueTranscribe, publish, stopAndTranscribe, cancelRecording]);

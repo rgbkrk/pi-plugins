@@ -96,7 +96,7 @@ export function AnnotationChip({ subject, WithTooltip }: ChipProps<AnnotationSub
 					data-chip-kind="mention"
 					data-mention-type={AnnotationMention.name}
 					density="compact"
-					semantic="information"
+					semantic="neutral"
 					variant="soft"
 				/>
 			}
