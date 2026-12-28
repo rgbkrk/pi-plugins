@@ -1,0 +1,66 @@
+/* Unified nteract-Pages-style floating selection toolbar: flat 6px frame, 1px vertical hairlines, zero pill soup. */
+
+.bar {
+	position: fixed;
+	z-index: 64;
+	transform: translateX(-50%);
+	display: inline-flex;
+	align-items: center;
+	padding: 3px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+	user-select: none;
+	-webkit-user-select: none;
+}
+
+.itemWrap {
+	display: inline-flex;
+	align-items: center;
+}
+
+.divider {
+	inline-size: 1px;
+	block-size: 16px;
+	margin-inline: 2px;
+	background: var(--semantic-color-border-secondary);
+	flex: none;
+}
+
+.btn {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	block-size: 26px;
+	padding-inline: 8px;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.78rem;
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+}
+
+@media (hover: hover) {
+	.btn:hover {
+		background: var(--semantic-color-background-fill-secondary);
+		color: var(--semantic-color-text-on-secondary-fill);
+	}
+}
+
+.btn:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring, var(--semantic-color-border-primary));
+	outline-offset: -2px;
+}
+
+.btn svg {
+	inline-size: 14px;
+	block-size: 14px;
+	flex: none;
+	opacity: 0.85;
+}

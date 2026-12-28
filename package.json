@@ -1,9 +1,9 @@
 {
 	"name": "rgbkrk-pi-plugins",
-	"version": "0.7.0",
+	"version": "0.7.1",
 	"type": "module",
 	"chord": {
-		"plugins": ["plugins/*"]
+		"plugins": ["plugins/*", "!plugins/shared"]
 	},
 	"exports": {
 		"./add-to-chat/contract": "./plugins/add-to-chat/contract.ts",

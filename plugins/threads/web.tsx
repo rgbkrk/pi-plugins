@@ -41,7 +41,6 @@ import {
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	type KeyboardEvent,
-	type MouseEvent as ReactMouseEvent,
 	useCallback,
 	useEffect,
 	useRef,
@@ -49,6 +48,8 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { getRichComposer } from "../composer/bridge.ts";
+import { registerSelectionAction, type SelectionPayload } from "../shared/selection-bar.ts";
+import { UnifiedSelectionToolbar } from "../shared/SelectionToolbar.tsx";
 import {
 	buildThreadSeedMessage,
 	formatThreadTitle,
@@ -207,7 +208,7 @@ type AnchorRect = { readonly top: number; readonly bottom: number; readonly left
 
 type LaunchMode =
 	| { readonly kind: "idle" }
-	| { readonly kind: "trigger"; readonly quote: string; readonly answerText: string; readonly rect: AnchorRect }
+	| { readonly kind: "trigger"; readonly payload: SelectionPayload }
 	| { readonly kind: "compose"; readonly quote: string; readonly answerText: string; readonly rect: AnchorRect };
 
 function triggerPos(rect: AnchorRect): { readonly top: number; readonly left: number } {
@@ -238,6 +239,25 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 	const draggingRef = useRef(false);
 
 	const parentSession = where.session;
+	const sessionKey = `${where.workspace}:${where.session ?? ""}:${where.conversation ?? ""}`;
+
+	useEffect(() => {
+		if (!parentSession) return;
+		return registerSelectionAction({
+			id: "start-thread",
+			sessionKey,
+			label: t("startThread"),
+			icon: CallSplitIcon,
+			order: 20,
+			onTrigger: (payload) => {
+				setPrompt("");
+				setError(null);
+				setContextMode("excerpt");
+				setMode({ kind: "compose", quote: payload.quote, answerText: payload.answerText, rect: payload.rect });
+			},
+		});
+	}, [parentSession, sessionKey, t]);
+
 	const located = useLocate(parentSession ? { kind: "workspace", workspace: parentSession } : undefined);
 	const parentPlace: WorkspaceId | undefined =
 		located.kind === "ready"
@@ -285,9 +305,10 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 		const text = sel.toString().trim();
 		if (!text) return;
 		const range = sel.getRangeAt(0);
-		const startAnswer = elementOf(range.startContainer)?.closest("[data-transcript-answer]");
+		const startEl = elementOf(range.startContainer);
+		const startAnswer = startEl?.closest("[data-transcript-answer]");
 		const endAnswer = elementOf(range.endContainer)?.closest("[data-transcript-answer]");
-		if (!startAnswer || !endAnswer || !container.contains(startAnswer) || !container.contains(endAnswer)) {
+		if (!startEl || !startAnswer || !endAnswer || !container.contains(startAnswer) || !container.contains(endAnswer)) {
 			setMode((now) => (now.kind === "trigger" ? { kind: "idle" } : now));
 			return;
 		}
@@ -303,9 +324,13 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 				: { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width };
 		setMode({
 			kind: "trigger",
-			quote: text.slice(0, 3_500),
-			answerText: (startAnswer.textContent ?? "").trim().slice(0, 6_000),
-			rect: r,
+			payload: {
+				quote: text.slice(0, 3_500),
+				answerText: (startAnswer.textContent ?? "").trim().slice(0, 6_000),
+				rect: r,
+				range,
+				startEl,
+			},
 		});
 	}, [parentSession]);
 
@@ -358,16 +383,6 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 			rect: { top: 140, bottom: 160, left: window.innerWidth / 2 - 100, width: 200 },
 		});
 	});
-
-	const openCompose = (event: ReactMouseEvent<HTMLButtonElement>) => {
-		event.preventDefault();
-		event.stopPropagation();
-		if (mode.kind !== "trigger") return;
-		setPrompt("");
-		setError(null);
-		setContextMode("excerpt");
-		setMode({ kind: "compose", quote: mode.quote, answerText: mode.answerText, rect: mode.rect });
-	};
 
 	const close = useCallback(() => {
 		setMode({ kind: "idle" });
@@ -460,23 +475,14 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 	return (
 		<>
 			<span className={styles.anchor} ref={anchorRef} />
-			{portalTarget !== null && mode.kind === "trigger"
-				? createPortal(
-						<button
-							className={styles.trigger}
-							data-threads-trigger=""
-							data-threads-ui=""
-							onClick={openCompose}
-							onMouseDown={(event) => event.preventDefault()}
-							style={triggerPos(mode.rect)}
-							type="button"
-						>
-							<CallSplitIcon />
-							{t("startThread")}
-						</button>,
-						portalTarget,
-					)
-				: null}
+			{mode.kind === "trigger" ? (
+				<UnifiedSelectionToolbar
+					ownerId="start-thread"
+					payload={mode.payload}
+					portalTarget={portalTarget}
+					sessionKey={sessionKey}
+				/>
+			) : null}
 			{portalTarget !== null && mode.kind === "compose"
 				? createPortal(
 						<div

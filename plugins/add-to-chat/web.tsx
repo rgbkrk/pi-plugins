@@ -10,12 +10,13 @@ import { type ChipProps, type LookProps, type MentionChip, mentionType } from "@
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
 	type KeyboardEvent,
-	type MouseEvent as ReactMouseEvent,
 	useCallback,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
+import { registerSelectionAction, type SelectionPayload } from "../shared/selection-bar.ts";
+import { UnifiedSelectionToolbar } from "../shared/SelectionToolbar.tsx";
 import styles from "./annotator.module.css";
 import {
 	ANNOTATION_TEXT_MAX,
@@ -56,7 +57,7 @@ type SelectionContext = {
 
 type AnnotatorMode =
 	| { readonly kind: "idle" }
-	| { readonly kind: "trigger"; readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext }
+	| { readonly kind: "trigger"; readonly payload: SelectionPayload; readonly ctx: SelectionContext }
 	| { readonly kind: "compose"; readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext };
 
 export default defineFacet((_host, self) => {
@@ -209,7 +210,7 @@ function extractSelectionContext(range: Range, startEl: Element): SelectionConte
 export function readAnswerSelection(
 	doc: Document,
 	container: Element,
-): { readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext } | undefined {
+): { readonly payload: SelectionPayload; readonly ctx: SelectionContext } | undefined {
 	const selection = doc.getSelection();
 	if (selection === null || selection.isCollapsed || selection.rangeCount === 0) return undefined;
 	const text = selection.toString().trim();
@@ -225,18 +226,22 @@ export function readAnswerSelection(
 	if (!container.contains(startHost) || !container.contains(endHost)) return undefined;
 	const ctx = extractSelectionContext(range, startEl);
 	const rect = range.getBoundingClientRect();
+	let anchorRect: AnchorRect;
 	if (rect.width === 0 && rect.height === 0) {
 		const first = range.getClientRects().item(0);
 		if (first === null) return undefined;
-		return {
-			quote: text.slice(0, ANNOTATION_TEXT_MAX),
-			rect: { top: first.top, bottom: first.bottom, left: first.left, width: first.width },
-			ctx,
-		};
+		anchorRect = { top: first.top, bottom: first.bottom, left: first.left, width: first.width };
+	} else {
+		anchorRect = { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width };
 	}
 	return {
-		quote: text.slice(0, ANNOTATION_TEXT_MAX),
-		rect: { top: rect.top, bottom: rect.bottom, left: rect.left, width: rect.width },
+		payload: {
+			quote: text.slice(0, ANNOTATION_TEXT_MAX),
+			answerText: (startHost.textContent ?? "").trim().slice(0, 6_000),
+			rect: anchorRect,
+			range,
+			startEl,
+		},
 		ctx,
 	};
 }
@@ -282,6 +287,23 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 	modeRef.current = mode;
 
 	const enabled = where.session !== undefined;
+	const sessionKey = `${where.workspace}:${where.session ?? ""}:${where.conversation ?? ""}`;
+
+	useEffect(() => {
+		if (!enabled) return;
+		return registerSelectionAction({
+			id: "add-to-chat",
+			sessionKey,
+			label: t("addToChat"),
+			icon: ChatBubbleIcon,
+			order: 10,
+			onTrigger: (payload) => {
+				const ctx = extractSelectionContext(payload.range, payload.startEl);
+				setNote("");
+				setMode({ kind: "compose", quote: payload.quote, rect: payload.rect, ctx });
+			},
+		});
+	}, [enabled, sessionKey, t]);
 
 	const syncSelection = useCallback(() => {
 		if (!enabled || modeRef.current.kind === "compose") return;
@@ -294,7 +316,7 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 			setMode((now) => (now.kind === "trigger" ? { kind: "idle" } : now));
 			return;
 		}
-		setMode({ kind: "trigger", quote: found.quote, rect: found.rect, ctx: found.ctx });
+		setMode({ kind: "trigger", payload: found.payload, ctx: found.ctx });
 	}, [enabled]);
 
 	useEffect(() => {
@@ -349,14 +371,6 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 			container?.removeEventListener("scroll", onScroll, true);
 		};
 	}, [enabled, syncSelection]);
-
-	const openComposer = (event: ReactMouseEvent<HTMLButtonElement>) => {
-		event.preventDefault();
-		event.stopPropagation();
-		if (mode.kind !== "trigger") return;
-		setNote("");
-		setMode({ kind: "compose", quote: mode.quote, rect: mode.rect, ctx: mode.ctx });
-	};
 
 	const close = useCallback(() => {
 		setMode({ kind: "idle" });
@@ -413,23 +427,14 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 	return (
 		<>
 			<span className={styles.anchor} data-add-to-chat-anchor="" ref={anchorRef} />
-			{portalTarget !== null && mode.kind === "trigger"
-				? createPortal(
-						<button
-							className={styles.trigger}
-							data-add-to-chat-trigger=""
-							data-add-to-chat-ui=""
-							onClick={openComposer}
-							onMouseDown={(event) => event.preventDefault()}
-							style={triggerPosition(mode.rect)}
-							type="button"
-						>
-							<ChatBubbleIcon />
-							{t("addToChat")}
-						</button>,
-						portalTarget,
-					)
-				: null}
+			{mode.kind === "trigger" ? (
+				<UnifiedSelectionToolbar
+					ownerId="add-to-chat"
+					payload={mode.payload}
+					portalTarget={portalTarget}
+					sessionKey={sessionKey}
+				/>
+			) : null}
 			{portalTarget !== null && mode.kind === "compose"
 				? createPortal(
 						<div

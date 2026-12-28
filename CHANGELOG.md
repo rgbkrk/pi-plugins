@@ -1,3 +1,9 @@
+## [0.7.1]
+
+### Improved
+
+- **Unified nteract-style floating selection toolbar** (`plugins/shared/selection-bar.ts`, `SelectionToolbar.tsx`, `selection-bar.module.css`): combined `rgbkrk.add-to-chat` and `rgbkrk.threads` into ONE crisp `6px`-framed, `1px`-hairline-divided floating toolbar above selected text (eliminating overlapping pills), exposed via `globalThis[Symbol.for("rgbkrk.selection-bar.v1")]` so other plugins (like `personas`) can register actions into the exact same bar.
+
 ## [0.7.0]
 
 ### Added
