@@ -1,3 +1,9 @@
+## [0.7.3]
+
+### Fixed
+
+- **`rgbkrk.threads` on New Session screens:** guard `ThreadLauncher` before calling `useSessionAgent` when `where.session` is `undefined`, eliminating `ChordError: params/workspace: missing` in server logs.
+
 ## [0.7.2]
 
 ### Improved

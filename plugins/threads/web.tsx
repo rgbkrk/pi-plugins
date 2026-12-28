@@ -232,18 +232,26 @@ function popoverPos(rect: AnchorRect): { readonly top: number; readonly left: nu
 	return { top, left };
 }
 
-/** Mounted inside each session's composer footer: handles selection -> Start thread, `⌘K`, and parent draft inserts. */
-function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
+/** Mounted inside each session's composer footer: guards New Session screens (`where.session === undefined`). */
+function ThreadLauncher(props: ComposerButtonProps) {
+	if (!props.where.session) return null;
+	return <ThreadLauncherInner {...props} parentSession={props.where.session} />;
+}
+
+function ThreadLauncherInner({
+	where,
+	insert,
+	focus,
+	parentSession,
+}: ComposerButtonProps & { readonly parentSession: SessionId }) {
 	const { t } = useMessages(messages);
 	const side = useSessionSide();
 	const anchorRef = useRef<HTMLSpanElement>(null);
 	const draggingRef = useRef(false);
 
-	const parentSession = where.session;
-	const sessionKey = `${where.workspace}:${where.session ?? ""}:${where.conversation ?? ""}`;
+	const sessionKey = `${where.workspace}:${parentSession}:${where.conversation ?? ""}`;
 
 	useEffect(() => {
-		if (!parentSession) return;
 		return registerSelectionAction({
 			id: "start-thread",
 			sessionKey,
@@ -256,9 +264,9 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 				setMode({ kind: "compose", quote: payload.quote, answerText: payload.answerText, rect: payload.rect });
 			},
 		});
-	}, [parentSession, sessionKey, t]);
+	}, [sessionKey, t]);
 
-	const located = useLocate(parentSession ? { kind: "workspace", workspace: parentSession } : undefined);
+	const located = useLocate({ kind: "workspace", workspace: parentSession });
 	const parentPlace: WorkspaceId | undefined =
 		located.kind === "ready"
 			? (located.path[located.path.length - 2]?.workspace ?? PI_WORKSPACE)
@@ -269,9 +277,9 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 	const makeAction = useAction(placeHold.kind === "ready" ? placeHold.held : undefined);
 
 	// Inherit the parent session's active model + thinking level instead of falling back to workspace defaults.
-	const parentAgent = useSessionAgent(parentSession as SessionId, AGENT_MODEL_READ);
+	const parentAgent = useSessionAgent(parentSession, AGENT_MODEL_READ);
 	const parentModel =
-		parentSession && parentAgent.kind === "ready"
+		parentAgent.kind === "ready"
 			? (parentAgent.held.data.settings.rows.find((row) => row.conversation === parentAgent.held.data.main)?.model ??
 				parentAgent.held.data.model)
 			: undefined;
