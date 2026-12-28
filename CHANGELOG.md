@@ -1,3 +1,11 @@
+## [0.7.2]
+
+### Improved
+
+- **Wordgard rich editor in inline popovers** (`plugins/shared/MiniWordgardEditor.tsx`, `mini-wordgard.module.css`): replaced plain `<TextArea>` inputs in both **`Add to chat`** and **`Start thread`** with a compact Wordgard rich-text editor (Markdown formatting, inline/fenced code, undo/redo, `Enter` to submit, `Esc` to cancel, zero browser resize handles).
+- **Threads inherit parent model & thinking level** (`plugins/threads/web.tsx`): reads the parent session's active model (`useSessionAgent(..., ["model", "settings", "main"])`) and passes it into `SessionWorkspace` creation instead of falling back to workspace defaults.
+- **Simpler Start thread popover:** removed the context-mode dropdown so starting a thread is simply a fork with an annotation.
+
 ## [0.7.1]
 
 ### Improved

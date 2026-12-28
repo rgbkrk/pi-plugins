@@ -5,7 +5,7 @@
 // 3. Dockable `ThreadPane` (`tabs: "each"`) rendering `<Transcript>` + `<SessionComposer>` + "Send to parent draft".
 // 4. Parent session discovery strip showing active threads with live `working` / `unread` indicators.
 
-import { Button, TextArea } from "@earendil-works/elanor-react";
+import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, PI_WORKSPACE, type SessionId, sessionOf, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -23,7 +23,7 @@ import {
 	useWorkspace,
 	plugin as webPlugin,
 } from "@earendil-works/pi-roam/v1/web";
-import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useMainConversation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	AttachDrop,
 	type ComposerButtonProps,
@@ -40,7 +40,6 @@ import {
 	useSessionSide,
 } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
-	type KeyboardEvent,
 	useCallback,
 	useEffect,
 	useRef,
@@ -48,6 +47,7 @@ import {
 	useSyncExternalStore,
 } from "react";
 import { getRichComposer } from "../composer/bridge.ts";
+import { MiniWordgardEditor } from "../shared/MiniWordgardEditor.tsx";
 import { registerSelectionAction, type SelectionPayload } from "../shared/selection-bar.ts";
 import { UnifiedSelectionToolbar } from "../shared/SelectionToolbar.tsx";
 import {
@@ -64,6 +64,7 @@ import styles from "./threads.module.css";
 const NO_READ = [] as const;
 const EMPTY_PARAMS = {} as const;
 const ACTIVITY_READ = ["activity"] as const;
+const AGENT_MODEL_READ = ["model", "settings", "main"] as const;
 
 const threadsWeb = webPlugin("rgbkrk.threads");
 
@@ -252,7 +253,6 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 			onTrigger: (payload) => {
 				setPrompt("");
 				setError(null);
-				setContextMode("excerpt");
 				setMode({ kind: "compose", quote: payload.quote, answerText: payload.answerText, rect: payload.rect });
 			},
 		});
@@ -268,12 +268,19 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 	const maker = placeHold.kind === "ready" ? placeHold.held.can.make : undefined;
 	const makeAction = useAction(placeHold.kind === "ready" ? placeHold.held : undefined);
 
+	// Inherit the parent session's active model + thinking level instead of falling back to workspace defaults.
+	const parentAgent = useSessionAgent(parentSession as SessionId, AGENT_MODEL_READ);
+	const parentModel =
+		parentSession && parentAgent.kind === "ready"
+			? (parentAgent.held.data.settings.rows.find((row) => row.conversation === parentAgent.held.data.main)?.model ??
+				parentAgent.held.data.model)
+			: undefined;
+
 	const storeHold = useHeld(ThreadsStore, EMPTY_PARAMS, NO_READ);
 	const storeAction = useAction(storeHold.kind === "ready" ? storeHold.held : undefined);
 
 	const [mode, setMode] = useState<LaunchMode>({ kind: "idle" });
 	const [prompt, setPrompt] = useState("");
-	const [contextMode, setContextMode] = useState<ThreadContextMode>("excerpt");
 	const [launching, setLaunching] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 	const modeRef = useRef(mode);
@@ -375,7 +382,6 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 		const answerText = (last?.textContent ?? "").trim().slice(0, 6_000);
 		setPrompt("");
 		setError(null);
-		setContextMode(answerText ? "message" : "recent");
 		setMode({
 			kind: "compose",
 			quote: "",
@@ -412,7 +418,10 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 					{
 						kind: SessionWorkspace.name,
 						name: `Thread: ${title}`,
-						input: { nameFromFirstMessage: false },
+						input: {
+							...(parentModel !== undefined ? { model: parentModel } : {}),
+							nameFromFirstMessage: false,
+						},
 					},
 					ctx,
 				),
@@ -425,6 +434,7 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 
 			const container = anchorRef.current?.closest("[data-attach-drop]");
 			const recentTurns = container ? readRecentTurns(container) : "";
+			const contextMode: ThreadContextMode = "recent";
 			const seedText = buildThreadSeedMessage({
 				prompt: trimmedPrompt,
 				quote: mode.quote,
@@ -454,20 +464,7 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 		} finally {
 			setLaunching(false);
 		}
-	}, [mode, parentSession, launching, prompt, maker, storeHold, makeAction, storeAction, contextMode, close, side]);
-
-	const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-		if (event.nativeEvent.isComposing) return;
-		if (event.key === "Escape") {
-			event.preventDefault();
-			close();
-			return;
-		}
-		if (event.key === "Enter" && !event.shiftKey) {
-			event.preventDefault();
-			void launch();
-		}
-	};
+	}, [mode, parentSession, launching, prompt, maker, storeHold, makeAction, storeAction, parentModel, close, side]);
 
 	if (!parentSession) return null;
 	const portalTarget = anchorRef.current?.ownerDocument.body ?? (typeof document === "undefined" ? null : document.body);
@@ -497,27 +494,15 @@ function ThreadLauncher({ where, insert, focus }: ComposerButtonProps) {
 								<span>{t("startThread")}</span>
 							</div>
 							{mode.quote ? <blockquote className={styles.quote}>{mode.quote}</blockquote> : null}
-							<TextArea
-								aria-label={t("promptPlaceholder")}
+							<MiniWordgardEditor
+								ariaLabel={t("promptPlaceholder")}
 								autoFocus
-								maxLength={4_000}
-								onKeyDown={onKeyDown}
-								onValueChange={(v: string) => setPrompt(v)}
+								onCancel={close}
+								onChange={setPrompt}
+								onSubmit={() => void launch()}
 								placeholder={t("promptPlaceholder")}
-								value={prompt}
 							/>
 							<div className={styles.controlsRow}>
-								<select
-									aria-label={t("contextLabel")}
-									className={styles.contextSelect}
-									onChange={(event) => setContextMode(event.target.value as ThreadContextMode)}
-									value={contextMode}
-								>
-									{mode.quote ? <option value="excerpt">{t("ctxExcerpt")}</option> : null}
-									{mode.answerText ? <option value="message">{t("ctxMessage")}</option> : null}
-									<option value="recent">{t("ctxRecent")}</option>
-									<option value="none">{t("ctxNone")}</option>
-								</select>
 								<div className={styles.actions}>
 									<Button density="compact" hierarchy="tertiary" onClick={close}>
 										{t("cancel")}

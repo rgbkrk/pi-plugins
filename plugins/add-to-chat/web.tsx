@@ -3,18 +3,18 @@
 // 2. Shows a floating "Add to chat" button near the selection; clicking it opens an inline composer at the bubble area.
 // 3. Submitting inserts an annotation mention chip into the session's composer, expanded for the agent on send.
 
-import { Button, Chip, IconButton, TextArea } from "@earendil-works/elanor-react";
+import { Button, Chip, IconButton } from "@earendil-works/elanor-react";
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, CloseIcon, createPortal, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ChipProps, type LookProps, type MentionChip, mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import {
-	type KeyboardEvent,
 	useCallback,
 	useEffect,
 	useRef,
 	useState,
 } from "react";
+import { MiniWordgardEditor } from "../shared/MiniWordgardEditor.tsx";
 import { registerSelectionAction, type SelectionPayload } from "../shared/selection-bar.ts";
 import { UnifiedSelectionToolbar } from "../shared/SelectionToolbar.tsx";
 import styles from "./annotator.module.css";
@@ -407,19 +407,6 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 		close();
 	}, [mode, note, insert, close]);
 
-	const onComposerKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-		if (event.nativeEvent.isComposing) return;
-		if (event.key === "Escape") {
-			event.preventDefault();
-			close();
-			return;
-		}
-		if (event.key === "Enter" && !event.shiftKey) {
-			event.preventDefault();
-			submit();
-		}
-	};
-
 	if (!enabled) return null;
 
 	const portalTarget = anchorRef.current?.ownerDocument.body ?? (typeof document === "undefined" ? null : document.body);
@@ -454,15 +441,13 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 							<blockquote className={styles.quote} data-add-to-chat-quote="">
 								{mode.quote}
 							</blockquote>
-							<TextArea
-								aria-label={t("noteLabel")}
+							<MiniWordgardEditor
+								ariaLabel={t("noteLabel")}
 								autoFocus
-								data-add-to-chat-input=""
-								maxLength={ANNOTATION_TEXT_MAX}
-								onKeyDown={onComposerKeyDown}
-								onValueChange={(value: string) => setNote(value)}
+								onCancel={close}
+								onChange={setNote}
+								onSubmit={submit}
 								placeholder={t("placeholder")}
-								value={note}
 							/>
 							<div className={styles.actions}>
 								<span className={styles.hint}>{t("shortcutHint")}</span>
