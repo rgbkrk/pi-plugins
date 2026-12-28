@@ -5,21 +5,22 @@ import { closePage, componentPage } from "@earendil-works/pi-roam/v1/testing/com
 import type { ComposerSegment } from "@earendil-works/pi-roam/v1/web/transcript";
 import { fireEvent, waitFor } from "@testing-library/dom";
 import { AnnotationMention } from "../contract.ts";
-import { addToChatPlugin } from "../plugin.ts";
-import addToChatWeb, { SelectionAnnotator } from "../web.tsx";
+import { SelectionAnnotator } from "../web.tsx";
 
 describe("SelectionAnnotator", () => {
 	it("shows Add to chat on assistant text selection, opens inline composer, and inserts an annotation chip", async () => {
 		const inserted: (string | readonly ComposerSegment[])[] = [];
 
-		const page = await componentPage({ facets: [{ name: addToChatPlugin.name, facet: addToChatWeb }] });
+		const page = await componentPage();
 		const session = sessionOf(page.team);
 		const where = { workspace: page.team, session };
 		try {
 			page.render(
 				<div data-attach-drop="">
 					<article data-transcript-answer="final">
-						<p>Here is a detailed explanation of the cache invalidation strategy.</p>
+						<p style={{ userSelect: "text" }}>
+							Here is a detailed explanation of the cache invalidation strategy.
+						</p>
 					</article>
 					<SelectionAnnotator
 						focus={() => {}}
@@ -31,44 +32,38 @@ describe("SelectionAnnotator", () => {
 				</div>,
 			);
 
-			const paragraph = document.querySelector("[data-transcript-answer] p");
+			await page.loaded();
+			const paragraph = await page.screen.findByText(/Here is a detailed explanation/);
 			assert.ok(paragraph?.firstChild, "expected assistant paragraph text node");
 
 			const range = document.createRange();
 			range.setStart(paragraph.firstChild, 10);
 			range.setEnd(paragraph.firstChild, 30);
-			range.getBoundingClientRect = () =>
-				({
-					top: 120,
-					bottom: 140,
-					left: 100,
-					right: 260,
-					width: 160,
-					height: 20,
-					x: 100,
-					y: 120,
-					toJSON: () => ({}),
-				}) as DOMRect;
-
 			const selection = window.getSelection();
 			assert.ok(selection);
 			selection.removeAllRanges();
 			selection.addRange(range);
 			fireEvent(document, new Event("selectionchange"));
 
-			const trigger = await waitFor(() => {
-				const el = document.querySelector("[data-add-to-chat-trigger]");
-				assert.ok(el, "expected floating Add to chat button");
-				return el as HTMLButtonElement;
-			});
+			const trigger = await waitFor(
+				() => {
+					const el = document.querySelector("[data-add-to-chat-trigger]");
+					assert.ok(el, "expected floating Add to chat button");
+					return el as HTMLButtonElement;
+				},
+				{ timeout: 2500 },
+			);
 
 			await page.user.click(trigger);
 
-			const input = await waitFor(() => {
-				const el = document.querySelector("[data-add-to-chat-input]");
-				assert.ok(el, "expected inline composer input");
-				return el as HTMLTextAreaElement;
-			});
+			const input = await waitFor(
+				() => {
+					const el = document.querySelector<HTMLElement>("[data-add-to-chat-composer] wg-content");
+					assert.ok(el, "expected inline composer input");
+					return el;
+				},
+				{ timeout: 2500 },
+			);
 
 			await page.user.type(input, "What about stale-while-revalidate?");
 			const submit = document.querySelector("[data-add-to-chat-submit]") as HTMLButtonElement;

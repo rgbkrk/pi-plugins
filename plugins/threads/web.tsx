@@ -238,6 +238,12 @@ function ThreadsSidebarNester() {
 							slot.setAttribute("data-rgbkrk-thread-slot", parentId);
 							slotMap.set(parentId, slot);
 						}
+						// Match the parent session row's actual text inset (handles root vs. nested project folders).
+						const aRect = a.getBoundingClientRect();
+						const rowRect = rowEl.getBoundingClientRect();
+						const aPad = Number.parseFloat(window.getComputedStyle(a).paddingInlineStart) || 12;
+						const indentPx = Math.max(14, Math.round(aRect.left - rowRect.left + aPad + 4));
+						slot.style.setProperty("--thread-indent", `${indentPx}px`);
 						if (rowEl.nextElementSibling !== slot) {
 							rowEl.insertAdjacentElement("afterend", slot);
 						}

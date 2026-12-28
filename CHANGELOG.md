@@ -1,3 +1,10 @@
+## [0.7.5]
+
+### Fixed
+
+- **Nested sidebar thread indentation inside project folders** (`plugins/threads/`): measure the parent session row's computed text inset (`--thread-indent`) so nested thread subtrees align cleanly beneath parent sessions at any folder depth.
+- **Pi Roam `1.12.0` alignment:** updated `peerDependencies["@earendil-works/pi-roam"]` to `^1.12.0`, switched `test:page` to `@earendil-works/pi-roam/v1/testing/register`, and updated `SelectionAnnotator` page test for the Wordgard inline composer (`25/25` unit + `1/1` page test passing).
+
 ## [0.7.4]
 
 ### Added
