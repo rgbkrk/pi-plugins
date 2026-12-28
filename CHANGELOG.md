@@ -1,3 +1,9 @@
+## [0.7.4]
+
+### Added
+
+- **Sidebar thread nesting** (`plugins/threads/`): added `ThreadsStore.listAll()` and `ThreadsSidebarNester` (`pageHold`) so loose top-level `Thread: …` rows are hidden from the flat sidebar list and active threads render as an indented `1px`-hairline-guided subtree directly beneath their parent session row (with live `working` amber / `unread` violet dots). Clicking any nested thread navigates to its parent session and opens that thread's side pane side-by-side.
+
 ## [0.7.3]
 
 ### Fixed

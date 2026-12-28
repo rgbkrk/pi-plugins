@@ -30,6 +30,7 @@ export const ThreadsStore = threadsPlugin.remote("store", {
 	state: {},
 	methods: {
 		list: method(obj({ parentSession: SessionId }), obj({ threads: arr(ThreadRecord) })),
+		listAll: method(obj({}), obj({ threads: arr(ThreadRecord) })),
 		getByThread: method(obj({ threadSession: SessionId }), obj({ thread: opt(ThreadRecord) })),
 		add: method(
 			obj({

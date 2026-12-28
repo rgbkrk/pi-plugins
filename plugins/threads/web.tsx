@@ -18,6 +18,7 @@ import {
 	useAction,
 	useCommand,
 	useHeld,
+	useLinks,
 	useLocate,
 	useMessages,
 	useWorkspace,
@@ -115,11 +116,15 @@ function getSeeds(): readonly PendingThreadSeed[] {
 	return seedQueue;
 }
 
-/** Simple event bus so the parent Threads strip refreshes immediately when a thread is added or archived. */
+/** Simple event bus so the parent Threads strip & sidebar nester refresh immediately when a thread changes. */
 const threadChangeListeners = new Set<() => void>();
 function notifyThreadsChanged(): void {
 	for (const fn of threadChangeListeners) fn();
 }
+
+/** Active `side.open` callbacks registered by mounted parent sessions + deferred open across navigation. */
+const parentSideOpeners = new Map<SessionId, (threadSession: SessionId) => void>();
+let pendingOpenThread: { readonly parentSession: SessionId; readonly threadSession: SessionId } | null = null;
 
 function ThreadSeedHold() {
 	const items = useSyncExternalStore(subscribeSeeds, getSeeds);
@@ -128,7 +133,213 @@ function ThreadSeedHold() {
 			{items.map((item) => (
 				<ThreadSeedRunner item={item} key={item.id} />
 			))}
+			<ThreadsSidebarNester />
 		</>
+	);
+}
+
+type SidebarSlot = { readonly parentSession: SessionId; readonly el: HTMLElement };
+
+/**
+ * Keeps Pi Roam's native sidebar clean by hiding loose top-level `Thread: ...` rows and rendering an indented
+ * subtree of active threads directly beneath each parent session's sidebar row.
+ */
+function ThreadsSidebarNester() {
+	const links = useLinks();
+	const storeHold = useHeld(ThreadsStore, EMPTY_PARAMS, NO_READ);
+	const storeAction = useAction(storeHold.kind === "ready" ? storeHold.held : undefined);
+	const [threads, setThreads] = useState<readonly ThreadRecord[]>([]);
+	const [slots, setSlots] = useState<readonly SidebarSlot[]>([]);
+
+	const latest = useRef({ storeHold, storeAction });
+	latest.current = { storeHold, storeAction };
+
+	const refresh = useCallback(async () => {
+		const { storeHold: sh, storeAction: sa } = latest.current;
+		if (sh.kind !== "ready") return;
+		const res = await sa.overlap((ctx) => sh.held.plain.listAll({}, ctx));
+		if (res.kind === "done") setThreads(res.value.threads);
+	}, []);
+
+	useEffect(() => {
+		if (storeHold.kind !== "ready") return;
+		void refresh();
+		const onChange = () => void refresh();
+		threadChangeListeners.add(onChange);
+		return () => {
+			threadChangeListeners.delete(onChange);
+		};
+	}, [storeHold.kind, refresh]);
+
+	// Group active threads by parentSession and index all threadSession ids.
+	const byParentRef = useRef<Map<SessionId, ThreadRecord[]>>(new Map());
+	const threadIdsRef = useRef<Set<string>>(new Set());
+	const byParent = new Map<SessionId, ThreadRecord[]>();
+	const threadIds = new Set<string>();
+	for (const th of threads) {
+		threadIds.add(th.threadSession);
+		const arr = byParent.get(th.parentSession);
+		if (arr) arr.push(th);
+		else byParent.set(th.parentSession, [th]);
+	}
+	byParentRef.current = byParent;
+	threadIdsRef.current = threadIds;
+
+	useEffect(() => {
+		if (typeof document === "undefined") return;
+		const slotMap = new Map<SessionId, HTMLElement>();
+		let rafId: number | null = null;
+
+		const rowWrapperOf = (anchor: HTMLAnchorElement): HTMLElement | null => {
+			const li = anchor.closest("li");
+			if (li instanceof HTMLElement) return li;
+			const parent = anchor.parentElement;
+			return parent instanceof HTMLElement ? parent : null;
+		};
+
+		const sync = () => {
+			rafId = null;
+			const navs = document.querySelectorAll("nav");
+			const hiddenNow = new Set<HTMLElement>();
+			const activeParents = new Set<SessionId>();
+			const tids = threadIdsRef.current;
+			const grouped = byParentRef.current;
+
+			for (const nav of navs) {
+				const anchors = nav.querySelectorAll<HTMLAnchorElement>("a[href]");
+				for (const a of anchors) {
+					const href = a.getAttribute("href") ?? "";
+					// 1. Hide loose top-level thread rows.
+					let isThread = false;
+					for (const tid of tids) {
+						if (href.includes(tid)) {
+							isThread = true;
+							break;
+						}
+					}
+					if (isThread) {
+						const rowEl = rowWrapperOf(a);
+						if (rowEl) {
+							rowEl.setAttribute("data-rgbkrk-thread-hidden", "1");
+							hiddenNow.add(rowEl);
+						}
+						continue;
+					}
+
+					// 2. Attach an indented slot right after each parent session row that has active threads.
+					for (const parentId of grouped.keys()) {
+						if (!href.includes(parentId)) continue;
+						const rowEl = rowWrapperOf(a);
+						if (!rowEl || !rowEl.parentElement) continue;
+						activeParents.add(parentId);
+						let slot = slotMap.get(parentId);
+						if (!slot || !slot.isConnected) {
+							slot = document.createElement("div");
+							slot.setAttribute("data-rgbkrk-thread-slot", parentId);
+							slotMap.set(parentId, slot);
+						}
+						if (rowEl.nextElementSibling !== slot) {
+							rowEl.insertAdjacentElement("afterend", slot);
+						}
+						break;
+					}
+				}
+			}
+
+			// Unhide rows that are no longer active threads.
+			for (const prev of document.querySelectorAll<HTMLElement>("[data-rgbkrk-thread-hidden='1']")) {
+				if (!hiddenNow.has(prev)) prev.removeAttribute("data-rgbkrk-thread-hidden");
+			}
+
+			// Remove stale slots whose parent is no longer in the sidebar or has no active threads.
+			for (const [pid, slot] of slotMap.entries()) {
+				if (!activeParents.has(pid)) {
+					slot.remove();
+					slotMap.delete(pid);
+				}
+			}
+
+			setSlots((prev) => {
+				const next: SidebarSlot[] = [];
+				for (const [parentSession, el] of slotMap.entries()) {
+					next.push({ parentSession, el });
+				}
+				if (
+					prev.length === next.length &&
+					prev.every((p, i) => p.parentSession === next[i]!.parentSession && p.el === next[i]!.el)
+				) {
+					return prev;
+				}
+				return next;
+			});
+		};
+
+		const schedule = () => {
+			if (rafId !== null) return;
+			rafId = window.requestAnimationFrame(sync);
+		};
+
+		sync();
+		const observer = new MutationObserver(schedule);
+		observer.observe(document.body, { childList: true, subtree: true });
+
+		return () => {
+			observer.disconnect();
+			if (rafId !== null) window.cancelAnimationFrame(rafId);
+			for (const el of document.querySelectorAll<HTMLElement>("[data-rgbkrk-thread-hidden='1']")) {
+				el.removeAttribute("data-rgbkrk-thread-hidden");
+			}
+			for (const slot of slotMap.values()) slot.remove();
+			slotMap.clear();
+		};
+	}, [threads]);
+
+	const openNested = useCallback(
+		(parentSession: SessionId, threadSession: SessionId) => {
+			const openHere = parentSideOpeners.get(parentSession);
+			if (openHere) {
+				openHere(threadSession);
+				return;
+			}
+			pendingOpenThread = { parentSession, threadSession };
+			links.open({ kind: "workspace", workspace: parentSession });
+		},
+		[links],
+	);
+
+	return (
+		<>
+			{slots.map((slot) => {
+				const list = byParent.get(slot.parentSession);
+				if (!list || list.length === 0) return null;
+				return createPortal(
+					<div className={styles.railGroup} data-threads-rail-group={slot.parentSession}>
+						{list.map((thread) => (
+							<SidebarThreadItem
+								key={thread.id}
+								onOpen={() => openNested(slot.parentSession, thread.threadSession)}
+								thread={thread}
+							/>
+						))}
+					</div>,
+					slot.el,
+				);
+			})}
+		</>
+	);
+}
+
+function SidebarThreadItem({ thread, onOpen }: { readonly thread: ThreadRecord; readonly onOpen: () => void }) {
+	const ws = useWorkspace(thread.threadSession, ACTIVITY_READ);
+	const activity = ws.kind === "ready" ? (ws.held.data.activity as { attention?: string } | undefined) : undefined;
+	const working = activity?.attention === "working";
+	const unread = activity?.attention === "unread";
+	return (
+		<button className={styles.railThread} onClick={onOpen} title={thread.title} type="button">
+			{working ? <span className={`${styles.dot} ${styles.dotWorking}`} /> : null}
+			{!working && unread ? <span className={`${styles.dot} ${styles.dotUnread}`} /> : null}
+			<span className={styles.railThreadTitle}>{thread.title}</span>
+		</button>
 	);
 }
 
@@ -294,18 +505,27 @@ function ThreadLauncherInner({
 	const modeRef = useRef(mode);
 	modeRef.current = mode;
 
-	// Register parent composer insert handle so docked Thread panes can send findings back as a draft.
+	// Register parent composer insert handle + side opener so docked panes and sidebar nested threads work seamlessly.
 	useEffect(() => {
-		if (!parentSession) return;
 		const fn: ParentInsertFn = (text) => {
 			insert(text);
 			focus();
 		};
 		parentInserts.set(parentSession, fn);
+		const opener = (threadSession: SessionId) => {
+			side?.open(ThreadPane, threadSession);
+		};
+		parentSideOpeners.set(parentSession, opener);
+		if (pendingOpenThread !== null && pendingOpenThread.parentSession === parentSession) {
+			const target = pendingOpenThread.threadSession;
+			pendingOpenThread = null;
+			side?.open(ThreadPane, target);
+		}
 		return () => {
 			if (parentInserts.get(parentSession) === fn) parentInserts.delete(parentSession);
+			if (parentSideOpeners.get(parentSession) === opener) parentSideOpeners.delete(parentSession);
 		};
-	}, [parentSession, insert, focus]);
+	}, [parentSession, insert, focus, side]);
 
 	const syncSelection = useCallback(() => {
 		if (!parentSession || modeRef.current.kind === "compose") return;

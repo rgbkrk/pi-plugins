@@ -82,6 +82,28 @@ export class ThreadsDb {
 		return rows.map((r) => this.toRecord(r));
 	}
 
+	listAll(): ThreadRecord[] {
+		const rows = this.db
+			.prepare(
+				`SELECT id, parent_session, thread_session, title, quote, answer_key, context_mode, created_at, archived
+				 FROM threads
+				 WHERE archived = 0
+				 ORDER BY created_at DESC`,
+			)
+			.all() as Array<{
+			id: string;
+			parent_session: string;
+			thread_session: string;
+			title: string;
+			quote: string;
+			answer_key: string | null;
+			context_mode: string;
+			created_at: number;
+			archived: number;
+		}>;
+		return rows.map((r) => this.toRecord(r));
+	}
+
 	getByThread(threadSession: SessionId): ThreadRecord | undefined {
 		const row = this.db
 			.prepare(
@@ -172,6 +194,7 @@ export default defineFacet((host) => {
 		ThreadsStore,
 		() => ({
 			list: async ({ parentSession }) => ({ threads: store.list(parentSession) }),
+			listAll: async () => ({ threads: store.listAll() }),
 			getByThread: async ({ threadSession }) => ({ thread: store.getByThread(threadSession) }),
 			add: async (input) => ({ thread: store.add(input) }),
 			archive: async ({ id, archived }) => {

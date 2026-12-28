@@ -53,10 +53,12 @@ describe("Threads contract & SQLite store", () => {
 			});
 			assert.equal(added.archived, false);
 			assert.equal(db.list(parent).length, 1);
+			assert.equal(db.listAll().length, 1);
 			assert.equal(db.getByThread(child)?.id, added.id);
 
 			db.archive(added.id, true);
 			assert.equal(db.list(parent).length, 0);
+			assert.equal(db.listAll().length, 0);
 
 			db.archive(added.id, false);
 			assert.equal(db.list(parent).length, 1);
