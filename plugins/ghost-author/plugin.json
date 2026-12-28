@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.ghost-author",
+	"version": "0.1.12",
+	"title": "Ghost Author",
+	"description": "Personalized inline ghost-text completions inside Pi Roam's Wordgard Rich Composer, curated from your live Pi Roam prompts plus local Codex and Claude prompt history.",
+	"icon": "auto_awesome",
+	"requires": ["pi.transcript", "pi.providers", "pi.preferences"]
+}

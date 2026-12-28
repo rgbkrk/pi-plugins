@@ -1,0 +1,257 @@
+/* NYTimes-inspired calm editorial inspector: hairline rules, clear hierarchy, restrained color, zero pill/middot soup. */
+
+.pane {
+	height: 100%;
+	overflow: auto;
+	display: flex;
+	flex-direction: column;
+	color: var(--semantic-color-text-primary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.header {
+	position: sticky;
+	top: 0;
+	z-index: 2;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+}
+
+.title {
+	font: var(--semantic-typography-ui-primary);
+	font-weight: 600;
+	font-size: 0.85rem;
+	letter-spacing: -0.01em;
+}
+
+.summaryStrip {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 16px;
+	padding: 8px 14px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.72rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+.summaryMetric {
+	display: inline-flex;
+	align-items: baseline;
+	gap: 4px;
+}
+
+.summaryValue {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.list {
+	display: flex;
+	flex-direction: column;
+}
+
+.row {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	padding: 12px 14px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+}
+
+.row[data-outcome="suppressed"] {
+	opacity: 0.58;
+}
+
+.metaRow {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: baseline;
+	gap: 10px;
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.71rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+.status {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	font-weight: 600;
+	color: var(--semantic-color-text-primary);
+}
+
+.statusQuiet {
+	font-weight: 500;
+	color: var(--semantic-color-text-secondary);
+}
+
+.dot {
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 9999px;
+	flex: none;
+}
+
+.dotAccepted {
+	background: #16a34a;
+}
+
+.dotLate {
+	background: #d97706;
+}
+
+.time {
+	margin-inline-start: auto;
+	opacity: 0.8;
+}
+
+/* Source of truth (typed prefix) in primary ink; model suggestion clearly extending it in muted tinted ink. */
+.body {
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.84rem;
+	line-height: 1.52;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.prefix {
+	color: var(--semantic-color-text-primary);
+}
+
+.completion {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.82;
+}
+
+.completionAccepted {
+	color: #15803d;
+	opacity: 0.88;
+}
+
+.completionLate {
+	color: #b45309;
+	opacity: 0.85;
+}
+
+.completionMuted {
+	color: var(--semantic-color-text-secondary);
+	font-style: italic;
+	opacity: 0.75;
+}
+
+.details {
+	margin-top: 2px;
+}
+
+.details summary {
+	list-style: none;
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	padding: 2px 0;
+	cursor: pointer;
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.71rem;
+	color: var(--semantic-color-text-secondary);
+	user-select: none;
+	transition: color 120ms ease;
+}
+
+.details summary::-webkit-details-marker {
+	display: none;
+}
+
+.details summary::before {
+	content: "▸";
+	display: inline-block;
+	font-size: 0.7rem;
+	transition: transform 140ms ease;
+}
+
+.details[open] summary::before {
+	transform: rotate(90deg);
+}
+
+.details summary:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.promptBody {
+	margin-top: 6px;
+	border-top: 1px solid var(--semantic-color-border-secondary);
+	padding-top: 8px;
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.sectionLabel {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.68rem;
+	text-transform: uppercase;
+	letter-spacing: 0.05em;
+	color: var(--semantic-color-text-secondary);
+	margin-bottom: 3px;
+}
+
+.pre {
+	margin: 0;
+	padding: 8px 10px;
+	border-radius: 4px;
+	background: var(--semantic-color-background-surface);
+	border: 1px solid var(--semantic-color-border-secondary);
+	white-space: pre-wrap;
+	word-break: break-word;
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.72rem;
+	line-height: 1.45;
+	color: var(--semantic-color-text-primary);
+}
+
+.empty {
+	margin: 0;
+	padding: 16px 14px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.82rem;
+}
+
+:global(html[data-color-scheme="dark"]) .dotAccepted,
+:global(html[data-color-scheme="dark"]) .completionAccepted {
+	color: #4ade80;
+}
+:global(html[data-color-scheme="dark"]) .dotAccepted {
+	background: #4ade80;
+}
+:global(html[data-color-scheme="dark"]) .dotLate,
+:global(html[data-color-scheme="dark"]) .completionLate {
+	color: #fbbf24;
+}
+:global(html[data-color-scheme="dark"]) .dotLate {
+	background: #fbbf24;
+}
+
+@media (prefers-color-scheme: dark) {
+	:global(html:not([data-color-scheme="light"])) .dotAccepted,
+	:global(html:not([data-color-scheme="light"])) .completionAccepted {
+		color: #4ade80;
+	}
+	:global(html:not([data-color-scheme="light"])) .dotAccepted {
+		background: #4ade80;
+	}
+	:global(html:not([data-color-scheme="light"])) .dotLate,
+	:global(html:not([data-color-scheme="light"])) .completionLate {
+		color: #fbbf24;
+	}
+	:global(html:not([data-color-scheme="light"])) .dotLate {
+		background: #fbbf24;
+	}
+}

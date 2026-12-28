@@ -1,3 +1,12 @@
+## [0.8.0]
+
+### Added
+
+- **`rgbkrk.ghost-author` ("Ghost Author") migrated into `pi-plugins`** (`plugins/ghost-author/`):
+  - Directly imports `getRichComposer`, `RichComposerEvent`, and `RichComposerHandle` from `plugins/composer/bridge.ts` (zero duplicated bridge types).
+  - Prompt corpus (`~/.pi-ghost-author/corpus.sqlite`) and completion logs (`~/.pi-ghost-author/completions.jsonl`) remain strictly local and gitignored.
+  - Added `plugins/ghost-author/test/composer-bridge.test.ts` covering the `RichComposerHandle` FIM + ghost-text bridge integration (`31/31` unit tests + `1/1` page test passing, `0` `tsc` errors).
+
 ## [0.7.5]
 
 ### Fixed
