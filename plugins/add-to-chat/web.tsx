@@ -8,12 +8,7 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { ChatBubbleIcon, CloseIcon, createPortal, useMessages } from "@earendil-works/pi-roam/v1/web";
 import { type ChipProps, type LookProps, type MentionChip, mentionType } from "@earendil-works/pi-roam/v1/web/mentions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
-import {
-	useCallback,
-	useEffect,
-	useRef,
-	useState,
-} from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { MiniWordgardEditor } from "../shared/MiniWordgardEditor.tsx";
 import { registerSelectionAction, type SelectionPayload } from "../shared/selection-bar.ts";
 import { UnifiedSelectionToolbar } from "../shared/SelectionToolbar.tsx";
@@ -58,7 +53,14 @@ type SelectionContext = {
 type AnnotatorMode =
 	| { readonly kind: "idle" }
 	| { readonly kind: "trigger"; readonly payload: SelectionPayload; readonly ctx: SelectionContext }
-	| { readonly kind: "compose"; readonly quote: string; readonly rect: AnchorRect; readonly ctx: SelectionContext };
+	| {
+			readonly kind: "compose";
+			readonly answer: Element | null;
+			readonly key: string;
+			readonly quote: string;
+			readonly rect: AnchorRect;
+			readonly ctx: SelectionContext;
+	  };
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
@@ -219,7 +221,8 @@ export function readAnswerSelection(
 	const startEl = elementOf(range.startContainer);
 	const endEl = elementOf(range.endContainer);
 	if (startEl === null || endEl === null) return undefined;
-	const selector = "[data-transcript-answer], [data-transcript-nested], [data-transcript-script], [data-transcript-step]";
+	const selector =
+		"[data-transcript-answer], [data-transcript-nested], [data-transcript-script], [data-transcript-step]";
 	const startHost = startEl.closest(selector);
 	const endHost = endEl.closest(selector);
 	if (startHost === null || endHost === null) return undefined;
@@ -300,11 +303,38 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 			onTrigger: (payload) => {
 				const ctx = extractSelectionContext(payload.range, payload.startEl);
 				setNote("");
-				setMode({ kind: "compose", quote: payload.quote, rect: payload.rect, ctx });
+				setMode({
+					kind: "compose",
+					answer: payload.startEl.closest('[data-transcript-answer="final"]'),
+					key: sessionKey,
+					quote: payload.quote,
+					rect: payload.rect,
+					ctx,
+				});
 			},
 		});
 	}, [enabled, sessionKey, t]);
 
+	// Optional local reading companion: bind to the originating pane, never the portal document.
+	useEffect(() => {
+		if (mode.kind !== "compose" || mode.key !== sessionKey || mode.ctx.source !== "answer" || !mode.answer) return;
+		const pane = anchorRef.current?.closest("[data-attach-drop]");
+		if (!pane?.contains(mode.answer)) return;
+		const target = (
+			pane as unknown as Record<
+				symbol,
+				{ open: (key: string, answer: Element, quote: string) => ((note: string | null) => void) | undefined }
+			>
+		)[Symbol.for("rgbkrk.annotation-reader.v1")];
+		const receive = target?.open(sessionKey, mode.answer, mode.quote);
+		if (!receive) return;
+		noteReader.current = receive;
+		return () => {
+			noteReader.current = undefined;
+			receive(null);
+		};
+	}, [mode, sessionKey]);
+	const noteReader = useRef<((note: string | null) => void) | undefined>(undefined);
 	const syncSelection = useCallback(() => {
 		if (!enabled || modeRef.current.kind === "compose") return;
 		const anchor = anchorRef.current;
@@ -409,7 +439,8 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 
 	if (!enabled) return null;
 
-	const portalTarget = anchorRef.current?.ownerDocument.body ?? (typeof document === "undefined" ? null : document.body);
+	const portalTarget =
+		anchorRef.current?.ownerDocument.body ?? (typeof document === "undefined" ? null : document.body);
 
 	return (
 		<>
@@ -445,7 +476,10 @@ export function SelectionAnnotator({ where, insert }: ComposerButtonProps) {
 								ariaLabel={t("noteLabel")}
 								autoFocus
 								onCancel={close}
-								onChange={setNote}
+								onChange={(value) => {
+									setNote(value);
+									noteReader.current?.(value);
+								}}
 								onSubmit={submit}
 								placeholder={t("placeholder")}
 							/>
