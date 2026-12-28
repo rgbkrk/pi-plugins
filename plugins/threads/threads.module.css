@@ -1,0 +1,230 @@
+/* Calm, hairline-divided styling for Threads following kyle-ui & nteract/shadcn craft. */
+
+.anchor {
+	display: none;
+}
+
+/* Floating "Start thread" button offset cleanly beside Add to chat on text selection. */
+.trigger {
+	position: fixed;
+	z-index: 61;
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 4px 10px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
+	cursor: pointer;
+	white-space: nowrap;
+	user-select: none;
+}
+
+@media (hover: hover) {
+	.trigger:hover {
+		background: var(--semantic-color-background-fill-secondary);
+		color: var(--semantic-color-text-on-secondary-fill);
+	}
+}
+
+.trigger svg {
+	inline-size: 14px;
+	block-size: 14px;
+	flex: none;
+}
+
+/* Inline New Thread launch popover. */
+.popover {
+	position: fixed;
+	z-index: 65;
+	inline-size: min(400px, calc(100vw - 24px));
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+	padding: 12px 14px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 8px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	box-shadow: var(--semantic-shadow-popup);
+}
+
+.popoverHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.84rem;
+	font-weight: 600;
+}
+
+.quote {
+	margin: 0;
+	padding-inline-start: 10px;
+	border-inline-start: 2px solid var(--semantic-color-border-primary);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	display: -webkit-box;
+	-webkit-line-clamp: 3;
+	-webkit-box-orient: vertical;
+	overflow: hidden;
+	white-space: pre-wrap;
+	word-break: break-word;
+}
+
+.controlsRow {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	flex-wrap: wrap;
+}
+
+.contextSelect {
+	padding: 4px 8px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.76rem;
+}
+
+.actions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	margin-inline-start: auto;
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative, #dc2626);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.76rem;
+}
+
+/* Discovery strip under the parent composer when active threads exist. */
+.strip {
+	inline-size: 100%;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding: 6px 2px 2px;
+	border-top: 1px solid var(--semantic-color-border-secondary);
+}
+
+.stripLabel {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.7rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--semantic-color-text-secondary);
+}
+
+.threadBtn {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	max-inline-size: 240px;
+	padding: 3px 8px;
+	border: 1px solid var(--semantic-color-border-secondary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.76rem;
+	cursor: pointer;
+}
+
+.threadBtn:hover {
+	border-color: var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-on-secondary-fill);
+}
+
+.threadBtnTitle {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dot {
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 9999px;
+	flex: none;
+}
+
+.dotWorking {
+	background: #d97706;
+}
+
+.dotUnread {
+	background: #7c3aed;
+}
+
+/* Dockable Thread side pane. */
+.pane {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	background: var(--semantic-color-background-canvas);
+}
+
+.paneHeader {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 8px 14px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	background: var(--semantic-color-background-canvas);
+	flex: none;
+}
+
+.paneMeta {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.paneTitle {
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.84rem;
+	font-weight: 600;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.paneQuote {
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.73rem;
+	color: var(--semantic-color-text-secondary);
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.paneActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.paneBody {
+	flex: 1;
+	min-block-size: 0;
+	display: flex;
+	flex-direction: column;
+}

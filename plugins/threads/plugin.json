@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.threads",
+	"version": "0.1.0",
+	"title": "Threads",
+	"description": "User-dispatched parallel agent threads in Pi Roam: select text or click Start thread on any assistant response to launch an independent linked session in a side pane with chosen context, live working/unread status, and one-click send back to the parent composer as a draft.",
+	"icon": "call_split",
+	"requires": ["pi.transcript", "pi.sessions"]
+}

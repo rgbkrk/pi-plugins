@@ -9,6 +9,8 @@ A collection of quality-of-life plugins for [Pi Roam](https://pi.dev).
 - **`rgbkrk.voice`** (`plugins/voice/`) — Local voice dictation (Whisper STT) in the session composer and **Read aloud** (Kokoro TTS) under assistant messages via your local `rgbkrk/voice` `voiced` daemon.
 - **`rgbkrk.composer`** (`plugins/composer/`) — Wordgard-powered rich text composer replacing Pi Roam's default composer with Markdown blocks, inline mention/annotation chips, editable `<transcript>` spans, and atomic range splices with exact-span polish shimmer.
 - **`rgbkrk.elanor-suite`** (`plugins/elanor-suite/`) — Live, dockable **Elanor Elements** side pane showcasing `@earendil-works/elanor-react` primitives and semantic tokens so you can inspect and annotate components directly with Page Annotate.
+- **`rgbkrk.theme`** (`plugins/theme/`) — Global **shadcn / nteract Theme** applying neutral charcoal primary controls, crisp `1px` bordered inputs, and refined soft purple secondary accents across Pi Roam.
+- **`rgbkrk.threads`** (`plugins/threads/`) — User-dispatched parallel agent **Threads**: select text in any assistant answer (or run `⌘K` → **Threads: Start thread**) to launch an independent linked session in a dockable side pane with chosen context inheritance, live working/unread status, and one-click **Send to parent draft**.
 
 ## Install
 

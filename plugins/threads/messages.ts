@@ -1,0 +1,46 @@
+// The texts people read for the Threads plugin.
+
+import { threadsPlugin } from "./plugin.ts";
+
+export const messages = threadsPlugin.messages({
+	en: {
+		paneTitle: "Thread",
+		startThread: "Start thread",
+		startThreadCommand: "Threads: Start thread from latest response",
+		promptPlaceholder: "Ask a side question or explore an angle…",
+		contextLabel: "Inherit context",
+		ctxExcerpt: "Selected excerpt",
+		ctxMessage: "Originating response",
+		ctxRecent: "Recent turns",
+		ctxNone: "No context",
+		launch: "Launch thread",
+		launching: "Starting…",
+		cancel: "Cancel",
+		sendToParent: "Send to parent draft",
+		sentToParent: "Added to parent draft",
+		archive: "Archive",
+		threadsHeading: "Threads",
+		working: "working",
+		unread: "unread",
+	},
+	de: {
+		paneTitle: "Thread",
+		startThread: "Thread starten",
+		startThreadCommand: "Threads: Thread aus letzter Antwort starten",
+		promptPlaceholder: "Nebenfrage stellen oder Idee verfolgen…",
+		contextLabel: "Kontext übernehmen",
+		ctxExcerpt: "Ausgewählter Auszug",
+		ctxMessage: "Ursprüngliche Antwort",
+		ctxRecent: "Letzte Nachrichten",
+		ctxNone: "Kein Kontext",
+		launch: "Thread starten",
+		launching: "Starte…",
+		cancel: "Abbrechen",
+		sendToParent: "In Eltern-Entwurf senden",
+		sentToParent: "Zum Eltern-Entwurf hinzugefügt",
+		archive: "Archivieren",
+		threadsHeading: "Threads",
+		working: "arbeitet",
+		unread: "ungelesen",
+	},
+});

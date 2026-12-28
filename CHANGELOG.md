@@ -1,3 +1,13 @@
+## [0.7.0]
+
+### Added
+
+- **`rgbkrk.threads` ("Threads"):** user-dispatched parallel agent conversations (`plugins/threads/`):
+  - Select text in any assistant response → **Start thread** (positioned right beside **Add to chat**), or run **`⌘K` → Threads: Start thread from latest response**.
+  - Choose context inheritance (`Selected excerpt`, `Originating response`, `Recent turns`, or `No context`), write a prompt, and launch an independent `SessionWorkspace` in the parent session's Project.
+  - Opens immediately in a dockable side pane (`ThreadPane`, `tabs: "each"`) with full native `<Transcript>` + `<SessionComposer>` (independent model picker, Stop button, tools, Rich Composer), **Send to parent draft** (inserts selected text or latest answer into the parent composer without auto-sending), and **Archive / Restore**.
+  - Persistent SQLite store (`~/.pi-threads/threads.sqlite`) + live discovery strip below the parent composer showing `working` (amber dot) and `unread` (violet dot) states (`25/25` tests passing, `0 tsc errors`).
+
 ## [0.6.3]
 
 ### Fixed
