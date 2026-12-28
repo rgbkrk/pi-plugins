@@ -5,6 +5,7 @@
 
 import type { JsonValue } from "@earendil-works/pi-roam/v1";
 import type { MentionScope, MentionTypeName, MentionWhere } from "@earendil-works/pi-roam/v1/mentions";
+import { SessionMention } from "@earendil-works/pi-roam/v1/sessions";
 import { ChevronRightIcon, useMessages, useMessageText, useRegistry } from "@earendil-works/pi-roam/v1/web";
 import {
 	type Found,
@@ -102,15 +103,24 @@ const MentionSourceMount = memo(function MentionSourceMount({
 	const order = groupRank(entry.group);
 	const defaultIcon = entry.page.icon;
 
-	const latest = useRef({ onReport, title, order, type: entry.type.name, defaultIcon });
-	latest.current = { onReport, title, order, type: entry.type.name, defaultIcon };
+	const latest = useRef({ onReport, title, order, type: entry.type.name, defaultIcon, currentSession: where.session });
+	latest.current = { onReport, title, order, type: entry.type.name, defaultIcon, currentSession: where.session };
 
 	const report = useCallback(
 		(found: Found<JsonValue>) => {
 			const cur = latest.current;
-			const items: MentionChoice[] = found.items.map((item: SourceItem<JsonValue>) => {
+			const items: MentionChoice[] = [];
+			for (const item of found.items) {
+				// Exclude the active session itself when searching sessions across all projects.
+				if (
+					cur.type === SessionMention.name &&
+					cur.currentSession !== undefined &&
+					(item.subject as { readonly session?: string } | null)?.session === cur.currentSession
+				) {
+					continue;
+				}
 				const enter = (item as { readonly enter?: string }).enter;
-				return {
+				items.push({
 					kind: "mention",
 					key: `${cur.type}:${item.key}`,
 					type: cur.type,
@@ -120,8 +130,8 @@ const MentionSourceMount = memo(function MentionSourceMount({
 					enter,
 					icon: item.icon ?? cur.defaultIcon,
 					score: item.score,
-				};
-			});
+				});
+			}
 			cur.onReport(id, {
 				id,
 				title: cur.title,
@@ -139,7 +149,10 @@ const MentionSourceMount = memo(function MentionSourceMount({
 	useEffect(() => () => latest.current.onReport(id, null), [id]);
 
 	if (Source === undefined) return null;
-	return <Source base purpose="insert" query={query} report={report} scope={scope} where={where} />;
+	// For `SessionMention`, pass `purpose="open"` so Pi Roam's native `SessionSource` searches across all projects
+	// (`RolePlaces` under `PI_WORKSPACE`) instead of scoping `@` mentions to sibling sessions in the current folder.
+	const purpose = entry.type.name === SessionMention.name ? "open" : "insert";
+	return <Source base purpose={purpose} query={query} report={report} scope={scope} where={where} />;
 });
 
 /** Mounts a single `TextSource` (slash command, skill, prompt template) and forwards its reports. */

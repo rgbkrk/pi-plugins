@@ -1,3 +1,9 @@
+## [0.8.1]
+
+### Improved
+
+- **Cross-project `@` session mentions in `rgbkrk.composer`** (`plugins/composer/suggestions.tsx`): passes `purpose="open"` for `SessionMention` so Pi Roam's native `SessionSource` searches across all projects (`RolePlaces` under `PI_WORKSPACE`) instead of only sibling sessions in the current folder, while excluding the active session itself.
+
 ## [0.8.0]
 
 ### Added
