@@ -1,3 +1,9 @@
+## [0.11.1]
+
+### Improved
+
+- **Live terminal-line styling for `!` commands in `rgbkrk.composer`** (`plugins/composer/schema.ts`, `composer.module.css`): added `bangDecoration` so typing `!` at the start of any paragraph immediately renders it as a `1px`-bordered monospace terminal strip with a highlighted `!` prompt sigil and a quiet `↵ run` hint on the right (full light/dark theme parity).
+
 ## [0.11.0]
 
 ### Added

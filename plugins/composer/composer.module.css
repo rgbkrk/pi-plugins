@@ -567,3 +567,50 @@
 		opacity: 0.4;
 	}
 }
+
+/* Live inline terminal treatment for `!command` lines in Wordgard. */
+.editor :global(p:has([data-wg-bang-sigil])) {
+	position: relative;
+	padding: 5px 52px 5px 10px;
+	margin-block: 3px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-surface);
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.84rem;
+	line-height: 1.45;
+}
+
+.editor :global(p:has([data-wg-bang-sigil]))::after {
+	content: "↵ run";
+	position: absolute;
+	inset-inline-end: 8px;
+	inset-block-start: 50%;
+	transform: translateY(-50%);
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.68rem;
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.72;
+	pointer-events: none;
+	user-select: none;
+}
+
+.editor :global([data-wg-bang-sigil]) {
+	color: #5b21b6;
+	font-weight: 700;
+	margin-inline-end: 2px;
+}
+
+.editor :global([data-wg-bang-cmd]) {
+	color: var(--semantic-color-text-primary);
+}
+
+:global(html[data-color-scheme="dark"]) .editor :global([data-wg-bang-sigil]) {
+	color: #c4b5fd;
+}
+
+@media (prefers-color-scheme: dark) {
+	:global(html:not([data-color-scheme="light"])) .editor :global([data-wg-bang-sigil]) {
+		color: #c4b5fd;
+	}
+}

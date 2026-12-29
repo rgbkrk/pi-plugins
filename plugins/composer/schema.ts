@@ -438,6 +438,51 @@ const HIGHLIGHT_LANGUAGES = [
 ] as const;
 
 /** Full Wordgard schema + extension bundle for the Rich Composer. */
+/**
+ * Live decoration source that styles any `!command` paragraph as an inline terminal strip as soon as you type `!`:
+ * wraps the leading `!` in `[data-wg-bang-sigil]` and the command text in `[data-wg-bang-cmd]`.
+ */
+export const bangDecoration = Decoration.Range.source.of((state) => {
+	const entries: [Decoration.Range, number, number][] = [];
+	let offset = 0;
+	for (const block of state.doc.content) {
+		const blockLen = block.length;
+		if (block.type === Paragraph.type) {
+			const plot = block as Plot;
+			const text = plot.textContent();
+			if (text.startsWith("!")) {
+				let blocked = false;
+				for (const child of plot.content) {
+					if (child.type === MentionLeaf || child.type === LineBreak.type) {
+						blocked = true;
+						break;
+					}
+				}
+				if (!blocked) {
+					const innerFrom = offset + 1;
+					const innerTo = offset + blockLen - 1;
+					if (innerFrom < innerTo) {
+						entries.push([
+							Decoration.Range.wrapper("span", { attributes: { "data-wg-bang-sigil": "" } }),
+							innerFrom,
+							innerFrom + 1,
+						]);
+						if (innerFrom + 1 < innerTo) {
+							entries.push([
+								Decoration.Range.wrapper("span", { attributes: { "data-wg-bang-cmd": "" } }),
+								innerFrom + 1,
+								innerTo,
+							]);
+						}
+					}
+				}
+			}
+		}
+		offset += blockLen;
+	}
+	return entries.length === 0 ? Decoration.Range.none : Decoration.Range.set(entries);
+});
+
 export function composerSchemaExtensions(): GardState.Extension[] {
 	return [
 		blockDoc(),
@@ -463,6 +508,7 @@ export function composerSchemaExtensions(): GardState.Extension[] {
 		pendingRefineDecoration,
 		ghostTextField,
 		ghostTextDecoration,
+		bangDecoration,
 		trackedSpansField,
 	];
 }
