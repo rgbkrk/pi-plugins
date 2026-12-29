@@ -1,3 +1,9 @@
+## [0.11.3]
+
+### Improved
+
+- **Cleaner `!` terminal strip** (`plugins/composer/composer.module.css`): removed the `↵ run` right-edge `::after` hint and tightened horizontal padding.
+
 ## [0.11.2]
 
 ### Fixed

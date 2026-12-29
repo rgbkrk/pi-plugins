@@ -571,8 +571,7 @@
 /* Live inline terminal treatment for `!command` lines in Wordgard. */
 .editorHost :global(p:has([data-wg-bang-sigil])),
 .editorHost :global(wg-p:has([data-wg-bang-sigil])) {
-	position: relative;
-	padding: 5px 52px 5px 10px;
+	padding: 5px 10px;
 	margin-block: 3px;
 	border: 1px solid var(--semantic-color-border-primary);
 	border-radius: 6px;
@@ -580,21 +579,6 @@
 	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
 	font-size: 0.84rem;
 	line-height: 1.45;
-}
-
-.editorHost :global(p:has([data-wg-bang-sigil]))::after,
-.editorHost :global(wg-p:has([data-wg-bang-sigil]))::after {
-	content: "↵ run";
-	position: absolute;
-	inset-inline-end: 8px;
-	inset-block-start: 50%;
-	transform: translateY(-50%);
-	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
-	font-size: 0.68rem;
-	color: var(--semantic-color-text-secondary);
-	opacity: 0.72;
-	pointer-events: none;
-	user-select: none;
 }
 
 .editorHost :global([data-wg-bang-sigil]) {
