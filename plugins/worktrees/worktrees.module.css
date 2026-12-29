@@ -91,11 +91,20 @@
 	font-size: 0.74rem;
 }
 
-/* Hover "+" quick-session button injected beside project folder rows in the sidebar. */
+/* Hover "+" quick-session button overlaid cleanly to the left of `…` on Project rows without disturbing CSS Grid. */
+:global([data-rgbkrk-project-row="1"]) {
+	position: relative;
+}
+
 .railPlusSlot {
+	position: absolute;
+	inset-inline-end: 32px;
+	inset-block-start: 50%;
+	transform: translateY(-50%);
+	z-index: 2;
 	display: inline-flex;
 	align-items: center;
-	margin-inline-start: 2px;
+	pointer-events: auto;
 }
 
 .railPlusBtn {
@@ -107,15 +116,14 @@
 	padding: 0;
 	border: 0;
 	border-radius: 5px;
-	background: transparent;
+	background: var(--semantic-color-background-surface);
 	color: var(--semantic-color-text-secondary);
 	cursor: pointer;
 	opacity: 0;
 	transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
 }
 
-:global(li:hover) .railPlusBtn,
-:global([data-rail-row]:hover) .railPlusBtn,
+:global([data-rgbkrk-project-row="1"]:hover) .railPlusBtn,
 .railPlusBtn:hover,
 .railPlusBtn:focus-visible {
 	opacity: 1;

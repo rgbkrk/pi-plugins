@@ -82,18 +82,26 @@ function ProjectQuickPlusHold() {
 		const sync = () => {
 			rafId = null;
 			const active = new Set<WorkspaceId>();
+			const markedRows = new Set<HTMLElement>();
 			const navs = document.querySelectorAll("nav");
 			for (const nav of navs) {
-				// Project rows in Pi Roam's sidebar carry a fold/expand button (`aria-expanded`) beside their link.
-				const expandBtns = nav.querySelectorAll<HTMLButtonElement>("button[aria-expanded]");
-				for (const btn of expandBtns) {
+				// Project folder rows have a fold/expand button (`aria-expanded`) that is NOT a `…` popover menu button
+				// (`aria-haspopup="menu"`), so session rows are never matched.
+				const foldBtns = nav.querySelectorAll<HTMLButtonElement>(
+					"button[aria-expanded]:not([aria-haspopup])",
+				);
+				for (const btn of foldBtns) {
 					const row = btn.closest("li") ?? btn.parentElement;
 					if (!(row instanceof HTMLElement)) continue;
-					const anchor = row.querySelector<HTMLAnchorElement>("a[href]");
+					// Only match the row's own link (first direct link before any nested list).
+					const anchor = row.querySelector<HTMLAnchorElement>(":scope > a[href], :scope > div > a[href]");
 					if (!anchor) continue;
 					const match = UUID_RE.exec(anchor.getAttribute("href") ?? "");
 					if (!match) continue;
 					const ws = match[0] as WorkspaceId;
+					const hostRow = anchor.parentElement instanceof HTMLElement ? anchor.parentElement : row;
+					hostRow.setAttribute("data-rgbkrk-project-row", "1");
+					markedRows.add(hostRow);
 					active.add(ws);
 					let slot = slotMap.get(ws);
 					if (!slot || !slot.isConnected) {
@@ -102,10 +110,14 @@ function ProjectQuickPlusHold() {
 						slot.setAttribute("data-rgbkrk-project-plus", ws);
 						slotMap.set(ws, slot);
 					}
-					if (!row.contains(slot)) {
-						anchor.insertAdjacentElement("afterend", slot);
+					if (slot.parentElement !== hostRow) {
+						hostRow.appendChild(slot);
 					}
 				}
+			}
+
+			for (const prev of document.querySelectorAll<HTMLElement>("[data-rgbkrk-project-row='1']")) {
+				if (!markedRows.has(prev)) prev.removeAttribute("data-rgbkrk-project-row");
 			}
 
 			for (const [ws, slot] of slotMap.entries()) {
@@ -139,6 +151,9 @@ function ProjectQuickPlusHold() {
 		return () => {
 			observer.disconnect();
 			if (rafId !== null) window.cancelAnimationFrame(rafId);
+			for (const el of document.querySelectorAll<HTMLElement>("[data-rgbkrk-project-row='1']")) {
+				el.removeAttribute("data-rgbkrk-project-row");
+			}
 			for (const slot of slotMap.values()) slot.remove();
 			slotMap.clear();
 		};

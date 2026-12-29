@@ -1,3 +1,9 @@
+## [0.9.1]
+
+### Fixed
+
+- **Sidebar row wrapping & Project-only `+` targeting** (`plugins/worktrees/web.tsx`, `worktrees.module.css`): excluded `aria-haspopup="menu"` (`…`) buttons so only actual Project folder rows get the hover `+` button (never session rows), and positioned `.railPlusSlot` absolutely to the left of `…` so Pi Roam's sidebar CSS Grid never wraps timestamps or icons onto a second line.
+
 ## [0.9.0]
 
 ### Added
