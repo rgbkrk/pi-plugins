@@ -9,6 +9,7 @@ import { Button } from "@earendil-works/elanor-react";
 import { defineFacet, PI_WORKSPACE, type SessionId, sessionOf, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { AgentConversation, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
+	ArchiveIcon,
 	CallSplitIcon,
 	type Command,
 	command,
@@ -323,6 +324,12 @@ function ThreadsSidebarNester() {
 						{list.map((thread) => (
 							<SidebarThreadItem
 								key={thread.id}
+								onArchive={async () => {
+									if (storeHold.kind !== "ready") return;
+									const sh = storeHold.held;
+									await storeAction.overlap((ctx) => sh.plain.archive({ id: thread.id, archived: true }, ctx));
+									notifyThreadsChanged();
+								}}
 								onOpen={() => openNested(slot.parentSession, thread.threadSession)}
 								thread={thread}
 							/>
@@ -335,17 +342,58 @@ function ThreadsSidebarNester() {
 	);
 }
 
-function SidebarThreadItem({ thread, onOpen }: { readonly thread: ThreadRecord; readonly onOpen: () => void }) {
+function SidebarThreadItem({
+	thread,
+	onOpen,
+	onArchive,
+}: {
+	readonly thread: ThreadRecord;
+	readonly onOpen: () => void;
+	readonly onArchive: () => Promise<void>;
+}) {
+	const { t } = useMessages(messages);
 	const ws = useWorkspace(thread.threadSession, ACTIVITY_READ);
+	const located = useLocate({ kind: "workspace", workspace: thread.threadSession });
+	const parentPlace =
+		located.kind === "ready" ? (located.path[located.path.length - 2]?.workspace ?? PI_WORKSPACE) : undefined;
+	const parentHold = useWorkspace(parentPlace, NO_READ);
+	const parentAction = useAction(parentHold.kind === "ready" ? parentHold.held : undefined);
+
 	const activity = ws.kind === "ready" ? (ws.held.data.activity as { attention?: string } | undefined) : undefined;
 	const working = activity?.attention === "working";
 	const unread = activity?.attention === "unread";
+
+	const handleArchive = async () => {
+		await onArchive();
+		if (parentHold.kind === "ready" && parentHold.held.can.move !== undefined) {
+			const mover = parentHold.held.can.move;
+			await parentAction.overlap((ctx) =>
+				mover.archiveWorkspace({ workspace: thread.threadSession, archived: true }, ctx),
+			);
+		}
+	};
+
 	return (
-		<button className={styles.railThread} onClick={onOpen} title={thread.title} type="button">
-			{working ? <span className={`${styles.dot} ${styles.dotWorking}`} /> : null}
-			{!working && unread ? <span className={`${styles.dot} ${styles.dotUnread}`} /> : null}
-			<span className={styles.railThreadTitle}>{thread.title}</span>
-		</button>
+		<div className={styles.railThreadRow}>
+			<button className={styles.railThread} onClick={onOpen} title={thread.title} type="button">
+				{working ? <span className={`${styles.dot} ${styles.dotWorking}`} /> : null}
+				{!working && unread ? <span className={`${styles.dot} ${styles.dotUnread}`} /> : null}
+				<span className={styles.railThreadTitle}>{thread.title}</span>
+			</button>
+			<button
+				aria-label={t("archive")}
+				className={styles.railThreadArchive}
+				onClick={(event) => {
+					event.preventDefault();
+					event.stopPropagation();
+					void handleArchive();
+				}}
+				title={t("archive")}
+				type="button"
+			>
+				<ArchiveIcon />
+			</button>
+		</div>
 	);
 }
 

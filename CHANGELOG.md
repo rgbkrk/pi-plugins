@@ -1,3 +1,9 @@
+## [0.10.1]
+
+### Added
+
+- **One-click Archive on nested sidebar threads** (`plugins/threads/web.tsx`, `threads.module.css`): hovering any nested thread row under its parent session now reveals an Archive icon button that marks the thread archived in `ThreadsStore` and moves its underlying `SessionWorkspace` into Pi Roam's native Archive.
+
 ## [0.10.0]
 
 ### Added

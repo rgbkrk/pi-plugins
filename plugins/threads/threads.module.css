@@ -244,13 +244,28 @@
 	border-inline-start: 1px solid var(--semantic-color-border-secondary);
 }
 
+.railThreadRow {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	inline-size: 100%;
+	border-radius: 6px;
+}
+
+@media (hover: hover) {
+	.railThreadRow:hover {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+}
+
 .railThread {
 	display: flex;
 	align-items: center;
 	gap: 6px;
-	inline-size: 100%;
+	flex: 1;
+	min-inline-size: 0;
 	block-size: 26px;
-	padding: 0 8px;
+	padding: 0 6px 0 8px;
 	border: 0;
 	border-radius: 6px;
 	background: transparent;
@@ -262,10 +277,41 @@
 }
 
 @media (hover: hover) {
-	.railThread:hover {
-		background: var(--semantic-color-background-fill-secondary);
+	.railThreadRow:hover .railThread {
 		color: var(--semantic-color-text-primary);
 	}
+}
+
+.railThreadArchive {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 22px;
+	block-size: 22px;
+	margin-inline-end: 2px;
+	padding: 0;
+	border: 0;
+	border-radius: 4px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+	opacity: 0;
+	flex: none;
+	transition: opacity 120ms ease, color 120ms ease;
+}
+
+.railThreadRow:hover .railThreadArchive,
+.railThreadArchive:focus-visible {
+	opacity: 1;
+}
+
+.railThreadArchive:hover {
+	color: var(--semantic-color-text-primary);
+}
+
+.railThreadArchive svg {
+	inline-size: 13px;
+	block-size: 13px;
 }
 
 .railThreadTitle {
