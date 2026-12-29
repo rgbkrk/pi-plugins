@@ -1,3 +1,9 @@
+## [0.11.2]
+
+### Fixed
+
+- **Bang-line terminal CSS selector** (`plugins/composer/composer.module.css`): targeted `.editorHost` (instead of unused `.editor`) so `!command` lines immediately render with the `1px`-bordered monospace terminal strip, violet `!` sigil, and `↵ run` hint.
+
 ## [0.11.1]
 
 ### Improved

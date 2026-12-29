@@ -569,7 +569,8 @@
 }
 
 /* Live inline terminal treatment for `!command` lines in Wordgard. */
-.editor :global(p:has([data-wg-bang-sigil])) {
+.editorHost :global(p:has([data-wg-bang-sigil])),
+.editorHost :global(wg-p:has([data-wg-bang-sigil])) {
 	position: relative;
 	padding: 5px 52px 5px 10px;
 	margin-block: 3px;
@@ -581,7 +582,8 @@
 	line-height: 1.45;
 }
 
-.editor :global(p:has([data-wg-bang-sigil]))::after {
+.editorHost :global(p:has([data-wg-bang-sigil]))::after,
+.editorHost :global(wg-p:has([data-wg-bang-sigil]))::after {
 	content: "↵ run";
 	position: absolute;
 	inset-inline-end: 8px;
@@ -595,22 +597,22 @@
 	user-select: none;
 }
 
-.editor :global([data-wg-bang-sigil]) {
+.editorHost :global([data-wg-bang-sigil]) {
 	color: #5b21b6;
 	font-weight: 700;
 	margin-inline-end: 2px;
 }
 
-.editor :global([data-wg-bang-cmd]) {
+.editorHost :global([data-wg-bang-cmd]) {
 	color: var(--semantic-color-text-primary);
 }
 
-:global(html[data-color-scheme="dark"]) .editor :global([data-wg-bang-sigil]) {
+:global(html[data-color-scheme="dark"]) .editorHost :global([data-wg-bang-sigil]) {
 	color: #c4b5fd;
 }
 
 @media (prefers-color-scheme: dark) {
-	:global(html:not([data-color-scheme="light"])) .editor :global([data-wg-bang-sigil]) {
+	:global(html:not([data-color-scheme="light"])) .editorHost :global([data-wg-bang-sigil]) {
 		color: #c4b5fd;
 	}
 }
