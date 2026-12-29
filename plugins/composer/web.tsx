@@ -57,10 +57,17 @@ import { Leaf, Mark, type Node as WGNode, type Plot, type Token } from "wordgard
 import { KeyBinding, placeholder as wgPlaceholder, Wordgard } from "wordgard/editor";
 import { history } from "wordgard/history";
 import { GardSelection, GardState } from "wordgard/state";
-import { CodeBlock, CodeBlockLanguage, Paragraph } from "wordgard/types";
+import { CodeBlock, CodeBlockLanguage, LineBreak, Paragraph } from "wordgard/types";
 import { type RichComposerEvent, type RichComposerHandle, registerRichComposer } from "./bridge.ts";
 import styles from "./composer.module.css";
-import { ComposerRefineModel, ComposerRefiner, REFINE_PRESETS } from "./contract.ts";
+import {
+	ComposerRefineModel,
+	ComposerRefiner,
+	ComposerShell,
+	REFINE_PRESETS,
+	SHELL_OUTPUT_BYTES,
+	SHELL_TIMEOUT_MS,
+} from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
 	composerSchemaExtensions,
@@ -85,6 +92,7 @@ import {
 	useSuggestionEntries,
 	WordgardSuggestions,
 } from "./suggestions.tsx";
+import { bangLineAt, bangOnlyDoc } from "./bang.ts";
 import { type ActiveTriggerMatch, findActiveTrigger } from "./trigger-match.ts";
 import { getStartWorktreeHook } from "../worktrees/web.tsx";
 
@@ -375,6 +383,7 @@ export function WordgardComposer(props: ComposerProps) {
 	const suggestionEntries = useSuggestionEntries();
 	const refiner = useHeld(ComposerRefiner, EMPTY_PARAMS, NO_READ);
 	const refinerAction = useAction(refiner.kind === "ready" ? refiner.held : undefined);
+	const shell = useHeld(ComposerShell, EMPTY_PARAMS, NO_READ);
 	const [refineModel] = usePreference(ComposerRefineModel);
 
 	const panelRef = useRef<HTMLDivElement>(null);
@@ -421,9 +430,12 @@ export function WordgardComposer(props: ComposerProps) {
 		};
 	}, []);
 
-	const latestRef = useRef({ props, overlap, attachFn, triggers, refiner, refinerAction, refineModel });
+	const bangRunningRef = useRef(false);
+	const bangStampRef = useRef(0);
+	const runBangRef = useRef<(bang: { readonly command: string; readonly after: number }) => void>(() => {});
+	const latestRef = useRef({ props, overlap, attachFn, triggers, refiner, refinerAction, refineModel, shell });
 	useLayoutEffect(() => {
-		latestRef.current = { props, overlap, attachFn, triggers, refiner, refinerAction, refineModel };
+		latestRef.current = { props, overlap, attachFn, triggers, refiner, refinerAction, refineModel, shell };
 	});
 
 	const clearDoc = useCallback((wg: Wordgard) => {
@@ -444,7 +456,16 @@ export function WordgardComposer(props: ComposerProps) {
 		(whenBusy: WhenBusy = "steer", to?: SendTo) => {
 			const wg = editorRef.current;
 			if (wg === null) return;
+			if (bangRunningRef.current) {
+				setError(t("bangRunning"));
+				return;
+			}
 			if (isDocEmpty(wg.state.doc)) return;
+			const bare = bangOnlyDoc(wg.state.doc);
+			if (bare !== null) {
+				runBangRef.current(bare);
+				return;
+			}
 			const sendParts: readonly SendPart[] = docToSendParts(wg.state.doc);
 			if (sendParts.length === 0) return;
 
@@ -871,11 +892,92 @@ export function WordgardComposer(props: ComposerProps) {
 			return null;
 		};
 
+		/**
+		 * Runs the `!command` line under the caret on the session's machine (where the agents' bash runs) and
+		 * inserts its output below as a shell code block, in the draft: nothing reaches the model until the
+		 * person submits. The command line itself stays in the draft.
+		 */
+		const runBang = (bang: { readonly command: string; readonly after: number }) => {
+			if (bangRunningRef.current) return;
+			const {
+				props: curProps,
+				overlap: curOverlap,
+				shell: curShell,
+			} = latestRef.current;
+			const session = curProps.where.session;
+			if (session === undefined) {
+				setError(t("bangSessionOnly"));
+				return;
+			}
+			if (curShell.kind !== "ready") {
+				setError(t("bangNotReady"));
+				return;
+			}
+			bangRunningRef.current = true;
+			const stampAtStart = bangStampRef.current;
+			setError(null);
+			void curOverlap((ctx) =>
+				// The machine runs the command; the composer keeps the output in the draft.
+				curShell.held.plain.run({ session, command: bang.command }, ctx),
+			).then((result) => {
+				bangRunningRef.current = false;
+				const curWg = editorRef.current;
+				if (curWg === null) return;
+				if (result.kind === "failed") {
+					setError(result.error);
+					return;
+				}
+				const value = result.value;
+				let body = value.output.replace(/\s+$/u, "");
+				if (value.truncated) {
+					body += `${body === "" ? "" : "\n"}… output truncated to the last ${Math.round(SHELL_OUTPUT_BYTES / 1024)} KB`;
+				}
+				if (value.timedOut) {
+					body += `${body === "" ? "" : "\n"}… timed out after ${Math.round(SHELL_TIMEOUT_MS / 1000)}s (killed)`;
+				} else if (value.exitCode !== 0) {
+					body += `${body === "" ? "" : "\n"}exit ${value.exitCode}`;
+				}
+				if (body.trim() === "") body = "(no output)";
+				// Insert after the command line if the draft hasn't changed while the command ran; otherwise at
+				// the end, so the output never lands in the middle of what was edited.
+				const unchanged = bangStampRef.current === stampAtStart;
+				if (!unchanged) setError(t("bangDiscarded"));
+				const at = unchanged ? Math.min(bang.after, curWg.state.doc.length) : curWg.state.doc.length;
+				const lines = body.split("\n");
+				const children: WGNode[] = [];
+				for (const [index, line] of lines.entries()) {
+					if (index > 0) children.push(LineBreak);
+					if (line !== "") children.push(Leaf.text(line));
+				}
+				const block = CodeBlock.withMarks(CodeBlockLanguage.of("shell").addToSet(Mark.none)).create(children);
+				const needParagraph = at >= curWg.state.doc.length;
+				const inserted = needParagraph ? [block, Paragraph.create([])] : [block];
+				const insertedLength = inserted.reduce((sum, node) => sum + node.length, 0);
+				curWg.dispatch({
+					changes: { from: at, to: at, insert: inserted },
+					selection: GardSelection.Text.create({
+						anchor: at + insertedLength + (needParagraph ? -1 : 1),
+					}),
+				});
+			});
+		};
+
+		runBangRef.current = runBang;
+
 		const sendEnter = KeyBinding.of({
 			key: "Enter",
 			run: (wg) => {
 				if (suggestionKeysRef.current?.pick()) return true;
 				if (maybeConvertFence(wg)) return true;
+				const bang = bangLineAt(wg.state.doc, wg.state.selection.head);
+				if (bang !== null) {
+					if (bang.kind === "blocked") {
+						setError(t("bangNoMentions"));
+						return false;
+					}
+					runBang(bang);
+					return true;
+				}
 				const cb = enclosingCodeBlock(wg.state.doc, wg.state.selection.head);
 				if (cb !== null) {
 					const text = cb.node.textContent();
@@ -897,8 +999,8 @@ export function WordgardComposer(props: ComposerProps) {
 					}
 					return false;
 				}
-				submit("steer");
-				return true;
+				// Enter inserts a newline like any other text line; submission lives on ⌘Enter.
+				return false;
 			},
 		});
 		const shiftEnterFence = KeyBinding.of({
@@ -1014,6 +1116,7 @@ export function WordgardComposer(props: ComposerProps) {
 
 		const updateListener = Wordgard.updateListener.of((update) => {
 			if (update.docChanged) {
+				bangStampRef.current += 1;
 				const docEmpty = isDocEmpty(update.state.doc);
 				const caret = update.state.selection.head;
 				setEmpty(docEmpty);

@@ -1,6 +1,6 @@
 // The Rich Composer plugin's shared contract: server-side prompt refiner ("Tighten this", ⌘⇧R) and preference.
 
-import { bool, method, obj, oneOf, opt, PersonId, Server, str } from "@earendil-works/pi-roam/v1";
+import { bool, int, method, obj, oneOf, opt, PersonId, Server, SessionId, str } from "@earendil-works/pi-roam/v1";
 import { composerPlugin } from "./plugin.ts";
 
 /** Fast, low-cost models suited for sub-second prompt tightening. */
@@ -17,6 +17,48 @@ export const ComposerRefineModel = composerPlugin.preference<RefinePresetId>("re
 	version: 1,
 	schema: oneOf("thinkingmachines/inkling-2-mini", "thinkingmachines/inkling-2-small", "google/gemini-2.5-flash-lite"),
 	default: "thinkingmachines/inkling-2-mini",
+});
+
+
+/**
+ * How long a person's `!command` may run before Pi stops it, and how much of its output the composer keeps
+ * (the tail, in bytes and lines).
+ */
+export const SHELL_TIMEOUT_MS = 20_000;
+export const SHELL_OUTPUT_BYTES = 16 * 1024;
+export const SHELL_OUTPUT_LINES = 500;
+
+/**
+ * Runs a shell command in the session's location (the machine and folder the main conversation works in, where
+ * the agents' own bash runs) as the person who asked, for `!cmd` lines in the composer. The output is returned to
+ * the composer, never written to the conversation: what reaches the model is whatever the person submits after.
+ */
+export const ComposerShell = composerPlugin.remote("shell", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({ person: PersonId }),
+	state: {},
+	methods: {
+		run: method(
+			obj({
+				/** The session whose location the command runs in. */
+				session: SessionId,
+				/** The command line, without the leading `!`. Runs through the machine's shell. */
+				command: str({ min: 1, max: 4_000 }),
+			}),
+			obj({
+				/** The output kept (the tail of merged stdout and stderr). */
+				output: str(),
+				/** The command's exit code; `-1` when it did not exit on its own (a timeout or an error). */
+				exitCode: int(),
+				/** Whether the command was stopped for taking too long. */
+				timedOut: bool(),
+				/** Whether output before the kept tail was dropped. */
+				truncated: bool(),
+			}),
+		),
+	},
 });
 
 /** Refinement modes supported by `ComposerRefiner`. */

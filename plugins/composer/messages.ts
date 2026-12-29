@@ -18,6 +18,11 @@ export const messages = composerPlugin.messages({
 		prefGroup: "Rich Composer",
 		prefRefineTitle: "Prompt refiner model",
 		prefRefineHint: "Fast model used when tightening a prompt or selection with ⌘⇧R.",
+		bangSessionOnly: "`!` commands run inside a session only",
+		bangNotReady: "The shell is not ready yet",
+		bangRunning: "Wait for the running command to finish",
+		bangDiscarded: "The draft changed while the command ran; output appended at the end",
+		bangNoMentions: "Shell lines can't include mentions",
 	},
 	de: {
 		placeholder: "Nachricht an Pi…",
@@ -34,5 +39,10 @@ export const messages = composerPlugin.messages({
 		prefGroup: "Rich Composer",
 		prefRefineTitle: "Modell zum Prompt-Straffen",
 		prefRefineHint: "Schnelles Modell zum Straffen eines Prompts oder einer Auswahl mit ⌘⇧R.",
+		bangSessionOnly: "`!`-Befehle laufen nur in einer Sitzung",
+		bangNotReady: "Die Shell ist noch nicht bereit",
+		bangRunning: "Warte, bis der laufende Befehl fertig ist",
+		bangDiscarded: "Der Entwurf hat sich geändert, während der Befehl lief; die Ausgabe wurde am Ende angehängt",
+		bangNoMentions: "Shell-Zeilen können keine Erwähnungen enthalten",
 	},
 });

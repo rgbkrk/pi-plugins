@@ -1,5 +1,7 @@
 // The Rich Composer plugin's server facet: registers `ComposerRefineModel` preference and serves `ComposerRefiner`
 // using Pi Roam's configured `ModelProvider`s (`SessionModels` + `ModelProvider.authorize`, zero hardcoded keys).
+// Serves `ComposerShell`: a signed-in person's `!command`, run where the agents' bash runs (the session's machine
+// and folder), its output returned to their composer; never written into the conversation by itself.
 
 import {
 	allow,
@@ -7,25 +9,48 @@ import {
 	constant,
 	defineFacet,
 	deny,
+	forbidden,
+	invalid,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type Self,
+	type SessionId,
 	until,
 } from "@earendil-works/pi-roam/v1";
+import type { Location } from "@earendil-works/pi-roam/v1/harness";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { ModelId, ModelProvider, SessionModels } from "@earendil-works/pi-roam/v1/providers";
-import { ServerRuntime, Things, thingAs } from "@earendil-works/pi-roam/v1/server";
+import {
+	callerKey,
+	callerOfPrincipal,
+	ServerRuntime,
+	SessionAccess,
+	thingAs,
+	Things,
+} from "@earendil-works/pi-roam/v1/server";
+import {
+	machineDenial,
+	MachineConnections,
+	reachMachine,
+} from "@earendil-works/pi-roam/v1/server/environments";
 import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
+import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	buildRefineUserPrompt,
 	cleanSessionTitle,
 	ComposerRefineModel,
 	ComposerRefiner,
+	ComposerShell,
 	REFINE_PRESETS,
 	REFINE_SYSTEM_PROMPT,
+	SHELL_OUTPUT_BYTES,
+	SHELL_OUTPUT_LINES,
+	SHELL_TIMEOUT_MS,
 } from "./contract.ts";
 
 const NOT_PERSON = deny("composer: only a signed-in person may refine prompts");
+const NOT_PERSON_SHELL = deny("composer: only a signed-in person may run commands");
 const DEFAULT_MODEL = REFINE_PRESETS[0].id;
 
 type ResolvedCall = {
@@ -253,6 +278,106 @@ function createRefiner(self: Self<PiRoamPrincipal>) {
 	return { refine, nameSession };
 }
 
+
+/**
+ * The person's command runner behind `ComposerShell`: where the agents' bash runs — the session's machine and
+ * folder — reached as the caller, with the person needing Use on that machine there. The output never enters the
+ * conversation on its own; the composer decides what, if anything, to submit.
+ */
+function createShell(self: Self<PiRoamPrincipal>, principal: PiRoamPrincipal) {
+	const runtime = self.registry(ServerRuntime);
+	const keep = self.registry(MachineConnections);
+	const caller = callerOfPrincipal(principal);
+	if (caller.kind !== "person") throw forbidden("composer: only a person may run commands");
+
+	return async (
+		args: { readonly session: SessionId; readonly command: string },
+		ctx: Context,
+	) => {
+		const command = args.command.trim();
+		if (command === "") throw invalid("args", "composer: the command is empty");
+		return runtime.value.host.root(async (serverCtx) => {
+			// Where the session works, read as the caller: not let in, or nowhere, refuses the command.
+			const access = await serverCtx.get(SessionAccess, {
+				session: args.session,
+				callerKey: callerKey(principal),
+			});
+			let location: Location | null = null;
+			try {
+				const peek = await until(access.answer, (value) => value !== undefined, serverCtx);
+				if (peek === null) throw forbidden("composer: you are not let in on this session");
+				const agent = await serverCtx.get(AgentKind.contract, {
+					workspace: args.session,
+					thing: peek.agentThing,
+				});
+				try {
+					const { rows } = await until(agent.conversations, (value) => value !== undefined, serverCtx);
+					const own = await until(agent.location, (value) => value !== undefined, serverCtx);
+					const main = await until(agent.main, (value) => value !== undefined, serverCtx);
+					const mainRow = main === null ? undefined : rows.find((row) => row.conversation === main);
+					location = mainRow === undefined ? own : mainRow.location;
+				} finally {
+					agent.release();
+				}
+			} finally {
+				access.release();
+			}
+			if (location === null) {
+				throw invalid("args", "composer: this session works nowhere; there is nowhere to run the command");
+			}
+			const { machine, folder }: { machine: MachineId; folder: string } = location;
+			const things = await serverCtx.get(Things, {});
+			// The machine rule: a person needs Use on the machine in the session, as the terminals plugin checks.
+			const grant = await things.answerOf(
+				{ workspace: args.session, thing: machine, callerKey: callerKey(principal) },
+				serverCtx,
+			);
+			const denial = machineDenial(
+				machine,
+				caller,
+				grant !== null && grant.implements === Machine.name ? grant : undefined,
+			);
+			if (denial !== undefined) throw forbidden(denial.text, { message: denial.message });
+			const at = await reachMachine(things, keep.value, args.session, machine, serverCtx);
+			if (at === undefined) throw new Error("composer: the machine can't be reached");
+			// Only the tail of the output is kept, so a noisy command can't fill memory; the machine reports
+			// what it omitted (`truncated`).
+			let output = "";
+			let truncated = false;
+			const result = await at.env.exec(
+				command,
+				{
+					cwd: folder,
+					timeout: SHELL_TIMEOUT_MS,
+					onOutput: (text: string, _execCtx: unknown, info: { skipped?: unknown }) => {
+						output += text;
+						if (output.length > SHELL_OUTPUT_BYTES) output = output.slice(-SHELL_OUTPUT_BYTES);
+						if (info.skipped !== undefined) truncated = true;
+					},
+					window: {
+						maxBytes: SHELL_OUTPUT_BYTES,
+						maxLines: SHELL_OUTPUT_LINES,
+						minIntervalMs: 100,
+						bytesPerSecond: 1_048_576,
+					},
+				},
+				serverCtx,
+			);
+			if (!result.ok) {
+				if (result.error.code === "timeout") return { output, exitCode: -1, timedOut: true, truncated };
+				const message = result.error.message;
+				return {
+					output: output === "" ? `Command could not run: ${message}` : output,
+					exitCode: -1,
+					timedOut: false,
+					truncated,
+				};
+			}
+			return { output, exitCode: result.value.exitCode, timedOut: false, truncated };
+		}, ctx);
+	};
+}
+
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [ComposerRefineModel]);
 	host.serve(
@@ -267,6 +392,19 @@ export default defineFacet((host, self) => {
 		{
 			admit: (_params, principal) =>
 				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON),
+		},
+	);
+	host.serve(
+		ComposerShell,
+		(_params, principal, _admission, objSelf) => {
+			const run = createShell(objSelf, principal);
+			return {
+				run: ({ session, command }, ctx) => run({ session, command }, ctx),
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(principal.kind === "person" ? allow({ person: principal.person }) : NOT_PERSON_SHELL),
 		},
 	);
 });

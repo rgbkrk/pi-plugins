@@ -1,3 +1,13 @@
+## [0.11.0]
+
+### Added
+
+- **`!` inline shell commands & `⌘Enter`-only submit in `rgbkrk.composer`** (`plugins/composer/bang.ts`, `contract.ts`, `server.ts`, `web.tsx`, `test/bang.test.ts`):
+  - Person-only `ComposerShell` remote executes `!command` lines in the session's actual machine and folder (checking `SessionAccess` + `Machine` `Use` permissions; 16 KB tail / 500 lines / 20s timeout).
+  - Pressing `Enter` on a `!command` line runs it locally and inserts its output into the draft as scratch space without waking the model.
+  - `Enter` and `Shift+Enter` insert newlines elsewhere; **`⌘Enter`** or the Send button submits to the model (or runs locally if the entire draft is a bare `!command` line).
+  - Audited and fixed 3 TypeScript types in `bang.test.ts` (`43/43` unit + `1/1` page test passing, `0` `tsc` errors).
+
 ## [0.10.1]
 
 ### Added
