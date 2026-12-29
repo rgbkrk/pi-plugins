@@ -102,6 +102,33 @@
 	display: inline-block;
 }
 
+.creating {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
+}
+
+.pulseDot {
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 9999px;
+	background: #7c3aed;
+	animation: wtPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes wtPulse {
+	0%, 100% {
+		opacity: 0.35;
+		transform: scale(0.85);
+	}
+	50% {
+		opacity: 1;
+		transform: scale(1.15);
+	}
+}
+
 .spacer {
 	flex: 1;
 }

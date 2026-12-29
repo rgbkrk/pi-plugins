@@ -1,3 +1,9 @@
+## [0.9.3]
+
+### Improved
+
+- **Worktree creation progress affordance** (`plugins/worktrees/web.tsx`, `worktrees.module.css`): immediately displays a pulsing `"Creating worktree from origin/main…"` indicator in the New Session bar while `git fetch` + `git worktree add` + APFS cloning is in flight.
+
 ## [0.9.2]
 
 ### Added

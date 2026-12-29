@@ -212,6 +212,7 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 	const [enabled, setEnabled] = useState(false);
 	const [branch, setBranch] = useState("");
 	const [profileId, setProfileId] = useState<string>("");
+	const [creating, setCreating] = useState(false);
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
@@ -275,42 +276,47 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 			const maker = cur.maker;
 			const repoPath = cur.folderPath;
 			const machine = cur.folderMachine;
+			setCreating(true);
 			setError(null);
-			const createdWt = await cur.svcAction.overlap((ctx) =>
-				svcHeld.plain.create(
-					{
-						repoPath,
-						...(cur.branch.trim() !== "" ? { branch: cur.branch.trim() } : {}),
-						...(cur.profileId !== "" ? { profile: cur.profileId } : {}),
-					},
-					ctx,
-				),
-			);
-			if (createdWt.kind === "failed") {
-				setError(createdWt.error);
-				return null;
-			}
-			const createdWs = await cur.makeAction.overlap((ctx) =>
-				maker.makeWorkspace(
-					{
-						kind: SessionWorkspace.name,
-						name: "New session",
-						input: {
-							...(cur.defaults?.model ? { model: cur.defaults.model } : {}),
-							location: { kind: "folder", location: { machine, folder: createdWt.value.path } },
-							nameFromFirstMessage: true,
+			try {
+				const createdWt = await cur.svcAction.overlap((ctx) =>
+					svcHeld.plain.create(
+						{
+							repoPath,
+							...(cur.branch.trim() !== "" ? { branch: cur.branch.trim() } : {}),
+							...(cur.profileId !== "" ? { profile: cur.profileId } : {}),
 						},
-					},
-					ctx,
-				),
-			);
-			if (createdWs.kind === "failed") {
-				setError(createdWs.error);
-				return null;
+						ctx,
+					),
+				);
+				if (createdWt.kind === "failed") {
+					setError(createdWt.error);
+					return null;
+				}
+				const createdWs = await cur.makeAction.overlap((ctx) =>
+					maker.makeWorkspace(
+						{
+							kind: SessionWorkspace.name,
+							name: "New session",
+							input: {
+								...(cur.defaults?.model ? { model: cur.defaults.model } : {}),
+								location: { kind: "folder", location: { machine, folder: createdWt.value.path } },
+								nameFromFirstMessage: true,
+							},
+						},
+						ctx,
+					),
+				);
+				if (createdWs.kind === "failed") {
+					setError(createdWs.error);
+					return null;
+				}
+				const newSession = sessionOf(createdWs.value.workspace);
+				cur.links.open({ kind: "workspace", workspace: newSession });
+				return newSession;
+			} finally {
+				setCreating(false);
 			}
-			const newSession = sessionOf(createdWs.value.workspace);
-			cur.links.open({ kind: "workspace", workspace: newSession });
-			return newSession;
 		};
 		setStartWorktreeHook(workspace, hook);
 		return () => setStartWorktreeHook(workspace, null);
@@ -321,48 +327,57 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 
 	return (
 		<div className={styles.bar} data-worktree-start-bar="">
-			<label className={`${styles.toggleLabel} ${!isGit ? styles.toggleLabelDisabled : ""}`}>
-				<input
-					checked={enabled && isGit}
-					className={styles.checkbox}
-					disabled={!isGit}
-					onChange={(e) => setEnabled(e.target.checked)}
-					type="checkbox"
-				/>
-				<span>{t("newWorktree")}</span>
-			</label>
-			{!isGit && probe !== null ? <span className={styles.meta}>{t("notGitRepo")}</span> : null}
-			{isGit && enabled && probe && probe.profiles.length > 0 ? (
-				<select
-					aria-label="Worktree profile"
-					className={styles.profileSelect}
-					onChange={(e) => setProfileId(e.target.value)}
-					value={profileId}
-				>
-					{probe.profiles.map((p) => (
-						<option key={p.id} value={p.id}>
-							{p.label}
-						</option>
-					))}
-				</select>
-			) : null}
-			{isGit && enabled ? (
-				<input
-					aria-label={t("branchPlaceholder")}
-					className={styles.branchInput}
-					onChange={(e) => setBranch(e.target.value)}
-					placeholder={t("branchPlaceholder")}
-					type="text"
-					value={branch}
-				/>
-			) : null}
-			{isGit && probe?.baseRef ? <span className={styles.meta}>from {probe.baseRef}</span> : null}
-			{isGit && probe && probe.defaultClonePaths.length > 0 ? (
-				<span className={styles.meta}>
-					clone:{" "}
-					{(probe.profiles.find((p) => p.id === profileId)?.clone ?? probe.defaultClonePaths).join(", ")}
+			{creating ? (
+				<span className={styles.creating}>
+					<span className={styles.pulseDot} />
+					<span>Creating worktree from {probe?.baseRef ?? "origin/main"}…</span>
 				</span>
-			) : null}
+			) : (
+				<>
+					<label className={`${styles.toggleLabel} ${!isGit ? styles.toggleLabelDisabled : ""}`}>
+						<input
+							checked={enabled && isGit}
+							className={styles.checkbox}
+							disabled={!isGit}
+							onChange={(e) => setEnabled(e.target.checked)}
+							type="checkbox"
+						/>
+						<span>{t("newWorktree")}</span>
+					</label>
+					{!isGit && probe !== null ? <span className={styles.meta}>{t("notGitRepo")}</span> : null}
+					{isGit && enabled && probe && probe.profiles.length > 0 ? (
+						<select
+							aria-label="Worktree profile"
+							className={styles.profileSelect}
+							onChange={(e) => setProfileId(e.target.value)}
+							value={profileId}
+						>
+							{probe.profiles.map((p) => (
+								<option key={p.id} value={p.id}>
+									{p.label}
+								</option>
+							))}
+						</select>
+					) : null}
+					{isGit && enabled ? (
+						<input
+							aria-label={t("branchPlaceholder")}
+							className={styles.branchInput}
+							onChange={(e) => setBranch(e.target.value)}
+							placeholder={t("branchPlaceholder")}
+							type="text"
+							value={branch}
+						/>
+					) : null}
+					{isGit && probe?.baseRef ? <span className={styles.meta}>from {probe.baseRef}</span> : null}
+					{isGit && probe && probe.defaultClonePaths.length > 0 ? (
+						<span className={styles.meta}>
+							clone:{" "}
+							{(probe.profiles.find((p) => p.id === profileId)?.clone ?? probe.defaultClonePaths).join(", ")}
+						</span>
+					) : null}
+				</>
+			)}
 			{error ? <span className={styles.error}>{error}</span> : null}
 		</div>
 	);
