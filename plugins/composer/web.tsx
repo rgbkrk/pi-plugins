@@ -19,6 +19,7 @@ import {
 	useHeld,
 	useMessages,
 	useRegistry,
+	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import {
 	PreferenceChoice,
@@ -89,6 +90,7 @@ import { getStartWorktreeHook } from "../worktrees/web.tsx";
 
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
 const NO_READ = [] as const;
+const EMPTY_REFINER_PARAMS = {} as const;
 const DRAFT_PREFIX = "rgbkrk.composer.draft.v1:";
 
 /** Pending first-message sends handed over from a New Session (`StartComposer`) screen. */
@@ -147,17 +149,51 @@ function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
 	);
 	const sender = feed.kind === "ready" ? feed.held.can.send : undefined;
 	const { overlap } = useAction(feed.kind === "ready" ? feed.held : undefined);
+
+	const wsHold = useWorkspace(item.session, NO_READ);
+	const wsAction = useAction(wsHold.kind === "ready" ? wsHold.held : undefined);
+	const refinerHold = useHeld(ComposerRefiner, EMPTY_REFINER_PARAMS, NO_READ);
+	const refinerAction = useAction(refinerHold.kind === "ready" ? refinerHold.held : undefined);
+
 	const sentRef = useRef(false);
+	const latest = useRef({ wsHold, wsAction, refinerHold, refinerAction });
+	latest.current = { wsHold, wsAction, refinerHold, refinerAction };
 
 	useEffect(() => {
 		if (sender === undefined || sentRef.current) return;
 		sentRef.current = true;
-		void overlap((ctx) =>
+
+		const plainPrompt = item.parts
+			.map((p) => (typeof p === "string" ? p : `@${p.label}`))
+			.join("")
+			.trim();
+
+		const sendTask = overlap((ctx) =>
 			sender.submit(
 				{ parts: [...item.parts], whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
 				ctx,
 			),
-		).finally(() => {
+		);
+
+		const nameTask = (async () => {
+			if (plainPrompt.length < 4) return;
+			const cur = latest.current;
+			if (cur.refinerHold.kind !== "ready") return;
+			const refinerHeld = cur.refinerHold.held;
+			const res = await cur.refinerAction.overlap((ctx) =>
+				refinerHeld.plain.nameSession({ prompt: plainPrompt.slice(0, 4_000) }, ctx),
+			);
+			if (res.kind !== "done" || !res.value.title) return;
+			const title = res.value.title;
+			// Wait briefly for `wsHold` if still loading, then rename the newly created session cleanly.
+			const after = latest.current;
+			if (after.wsHold.kind === "ready" && after.wsHold.held.can.rename !== undefined) {
+				const renamer = after.wsHold.held.can.rename;
+				await after.wsAction.overlap((ctx) => renamer.setName({ name: title }, ctx));
+			}
+		})();
+
+		void Promise.allSettled([sendTask, nameTask]).finally(() => {
 			removeHandedSend(item.id);
 		});
 	}, [sender, overlap, item]);

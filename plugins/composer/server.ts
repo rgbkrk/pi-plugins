@@ -18,6 +18,7 @@ import { Preferences } from "@earendil-works/pi-roam/v1/server/preferences";
 import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
 import {
 	buildRefineUserPrompt,
+	cleanSessionTitle,
 	ComposerRefineModel,
 	ComposerRefiner,
 	REFINE_PRESETS,
@@ -94,6 +95,48 @@ async function callOpenAi(resolved: ResolvedCall, model: string, userPrompt: str
 	return "";
 }
 
+const SESSION_NAME_SYSTEM_PROMPT = [
+	"You name chat and coding sessions based on the user's first message.",
+	"Return ONLY a concise, topical 2 to 5 word title in Title Case.",
+	"Rules:",
+	"- Plain text only: no quotes, no markdown, no emojis, no trailing punctuation.",
+	"- Keep it under 48 characters and easy to scan in a sidebar or @mention list.",
+	"- Capture the concrete topic (e.g. 'Composer Bang Commands', 'Worktree APFS Bootstrap', 'Pages Auth Fix').",
+].join("\n");
+
+/** Ordered fallback chain for fast session naming: local Inkling 2 Mini first, then Kilo Inkling 2 Small. */
+export const SESSION_NAMER_CHAIN: ReadonlyArray<{ readonly model: string; readonly timeoutMs: number }> = [
+	{ model: "thinkingmachines/Inkling-2-Mini", timeoutMs: 2_500 },
+	{ model: "thinkingmachines/inkling-2-small", timeoutMs: 6_000 },
+	{ model: "thinkingmachines/inkling-2-mini", timeoutMs: 6_000 },
+];
+
+async function callOpenAiTitle(resolved: ResolvedCall, model: string, prompt: string, timeoutMs: number): Promise<string> {
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	try {
+		const res = await fetch(`${resolved.baseUrl}/chat/completions`, {
+			method: "POST",
+			headers: resolved.headers,
+			signal: controller.signal,
+			body: JSON.stringify({
+				model,
+				temperature: 0.2,
+				max_tokens: 32,
+				messages: [
+					{ role: "system", content: SESSION_NAME_SYSTEM_PROMPT },
+					{ role: "user", content: prompt.slice(0, 1_500) },
+				],
+			}),
+		});
+		if (!res.ok) throw new Error(`HTTP ${res.status}`);
+		const json = (await res.json()) as { choices?: Array<{ message?: { content?: string } }> };
+		return json.choices?.[0]?.message?.content?.trim() ?? "";
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 function createRefiner(self: Self<PiRoamPrincipal>) {
 	const runtime = self.registry(ServerRuntime);
 	const definitions = self.registry(ModelDefinitions);
@@ -158,7 +201,7 @@ function createRefiner(self: Self<PiRoamPrincipal>) {
 		}, lifetime);
 	};
 
-	return async (
+	const refine = async (
 		args: {
 			readonly text: string;
 			readonly recentContext?: string | undefined;
@@ -187,6 +230,27 @@ function createRefiner(self: Self<PiRoamPrincipal>) {
 			};
 		}
 	};
+
+	const nameSession = async (args: { readonly prompt: string }, ctx: Context) => {
+		const trimmed = args.prompt.trim();
+		if (trimmed.length < 4) return {};
+		for (const candidate of SESSION_NAMER_CHAIN) {
+			const resolved = await resolveCall(candidate.model, ctx);
+			if (resolved === undefined) continue;
+			try {
+				const raw = await callOpenAiTitle(resolved, candidate.model, trimmed, candidate.timeoutMs);
+				const title = cleanSessionTitle(raw);
+				if (title !== undefined) {
+					return { title, modelUsed: candidate.model };
+				}
+			} catch {
+				// Local model offline or timed out -> try next fallback in chain.
+			}
+		}
+		return {};
+	};
+
+	return { refine, nameSession };
 }
 
 export default defineFacet((host, self) => {
@@ -194,9 +258,10 @@ export default defineFacet((host, self) => {
 	host.serve(
 		ComposerRefiner,
 		(_params, _principal, _admission, objSelf) => {
-			const refine = createRefiner(objSelf);
+			const { refine, nameSession } = createRefiner(objSelf);
 			return {
 				refine: ({ text, recentContext, model }, ctx) => refine({ text, recentContext, model }, ctx),
+				nameSession: ({ prompt }, ctx) => nameSession({ prompt }, ctx),
 			};
 		},
 		{

@@ -1,3 +1,11 @@
+## [0.10.0]
+
+### Added
+
+- **Automatic short topical session naming for all new sessions** (`plugins/composer/contract.ts`, `server.ts`, `web.tsx`):
+  - When a new session's first message is sent (normal New Session or New Worktree), `HandedSendRunner` fires `ComposerRefiner.nameSession` asynchronously in parallel (zero send delay) and renames the session via `Workspace.can.rename.setName` to a concise 2–5 word topical title (max 48 chars) for clean sidebars and `@` mentions.
+  - Fallback chain: local **`thinkingmachines/Inkling-2-Mini`** (`splash-local`, 2.5s timeout) → Kilo Gateway **`thinkingmachines/inkling-2-small`** (6s timeout) → **`thinkingmachines/inkling-2-mini`** → Pi Roam's default first-message prompt name (`36/36` unit + `1/1` page test passing, `0` `tsc` errors).
+
 ## [0.9.3]
 
 ### Improved

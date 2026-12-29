@@ -44,8 +44,34 @@ export const ComposerRefiner = composerPlugin.remote("refiner", {
 				error: opt(str()),
 			}),
 		),
+		nameSession: method(
+			obj({
+				prompt: str({ min: 1, max: 4_000 }),
+			}),
+			obj({
+				title: opt(str({ max: 80 })),
+				modelUsed: opt(str({ max: 128 })),
+			}),
+		),
 	},
 });
+
+/** Sanitizes an LLM-generated session title into a clean 2–5 word topical name (max 48 chars). */
+export function cleanSessionTitle(raw: string): string | undefined {
+	const firstLine = raw
+		.trim()
+		.split(/\r?\n/)
+		.map((l) => l.trim())
+		.find((l) => l.length > 0);
+	if (!firstLine) return undefined;
+	const stripped = firstLine
+		.replace(/^(?:title|session|name)\s*:\s*/i, "")
+		.replace(/^["'`*#\-\s]+|["'`*#.\s!?]+$/g, "")
+		.replace(/\s+/g, " ")
+		.trim();
+	if (stripped.length < 2) return undefined;
+	return stripped.length <= 48 ? stripped : stripped.slice(0, 48).trimEnd();
+}
 
 export const REFINE_SYSTEM_PROMPT = [
 	"You tighten and clarify draft prompts written by a software engineer for an AI coding assistant.",
