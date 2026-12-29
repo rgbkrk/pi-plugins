@@ -12,6 +12,7 @@ A collection of quality-of-life plugins for [Pi Roam](https://pi.dev).
 - **`rgbkrk.theme`** (`plugins/theme/`) — Global **shadcn / nteract Theme** applying neutral charcoal primary controls, crisp `1px` bordered inputs, and refined soft purple secondary accents across Pi Roam.
 - **`rgbkrk.threads`** (`plugins/threads/`) — User-dispatched parallel agent **Threads**: select text in any assistant answer (or run `⌘K` → **Threads: Start thread**) to launch an independent linked session in a dockable side pane with chosen context inheritance, live working/unread status, and one-click **Send to parent draft**.
 - **`rgbkrk.ghost-author`** (`plugins/ghost-author/`) — Personalized inline **Ghost Author** completions inside `rgbkrk.composer` (`Tab` to accept, FIM prefix+suffix, dual-lane compacted transcript context, local-only SQLite + FTS5 prompt corpus at `~/.pi-ghost-author/corpus.sqlite`, and dockable **Ghost Author Inspector** side pane).
+- **`rgbkrk.worktrees`** (`plugins/worktrees/`) — Fast git **Worktrees** for Pi Roam: hover **`+`** on Project folders in the sidebar straight to New Session, **`New worktree`** toggle on the New Session screen (auto-disabled for non-git folders) with macOS APFS copy-on-write cloning (`cp -cR`) + optional per-repo `.pi-worktree.json`, automatic Spotlight exclusion (`~/.pi-worktrees/.metadata_never_index`), and one-click discard/remove cleanup bar in worktree sessions.
 
 ## Install
 

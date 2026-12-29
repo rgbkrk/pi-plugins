@@ -85,6 +85,7 @@ import {
 	WordgardSuggestions,
 } from "./suggestions.tsx";
 import { type ActiveTriggerMatch, findActiveTrigger } from "./trigger-match.ts";
+import { getStartWorktreeHook } from "../worktrees/web.tsx";
 
 const ALL_SLOTS: readonly ComposerPart["slot"][] = ["controls", "footer", "below", "suggestions", "attach"];
 const NO_READ = [] as const;
@@ -421,9 +422,27 @@ export function WordgardComposer(props: ComposerProps) {
 			curProps.notice?.onClose();
 			setError(null);
 
-			// Outside a session (StartComposer / New Session screen), pass a `handOver` callback so the newly created
-			// session receives the first message via our page-lifetime `HandedSendHold`.
+			// Outside a session (StartComposer / New Session screen), if `rgbkrk.worktrees` has "New worktree" toggled
+			// ON for this workspace, provision the APFS-cloned worktree and create the session directly inside it.
 			if (curProps.where.session === undefined) {
+				const startWorktree = getStartWorktreeHook(curProps.where.workspace);
+				if (startWorktree !== undefined) {
+					void startWorktree({ workspace: curProps.where.workspace }).then((session) => {
+						if (session !== null) {
+							enqueueHandedSend({ id: crypto.randomUUID(), session, parts: sendParts, how });
+						} else {
+							const curWg = editorRef.current;
+							if (curWg !== null && isDocEmpty(curWg.state.doc)) {
+								curWg.dispatch({
+									changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.content },
+								});
+								saveDraft(curProps.draft, prevDoc);
+								setEmpty(false);
+							}
+						}
+					});
+					return;
+				}
 				let handed = false;
 				const handOver: HandOver = (session) => {
 					if (handed) return;

@@ -1,0 +1,132 @@
+/* Calm, hairline-divided styling for Worktrees following kyle-ui & nteract/shadcn craft. */
+
+.bar {
+	inline-size: 100%;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+	padding: 6px 2px 2px;
+	border-top: 1px solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.77rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.toggleLabel {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	color: var(--semantic-color-text-primary);
+	font-weight: 500;
+	cursor: pointer;
+	user-select: none;
+}
+
+.toggleLabelDisabled {
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.6;
+	cursor: not-allowed;
+}
+
+.checkbox {
+	accent-color: var(--semantic-color-text-primary);
+	inline-size: 14px;
+	block-size: 14px;
+	margin: 0;
+	cursor: inherit;
+}
+
+.branchInput {
+	inline-size: 210px;
+	padding: 3px 8px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.74rem;
+}
+
+.branchInput:focus {
+	outline: none;
+	border-color: var(--semantic-color-text-primary);
+}
+
+.meta {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.71rem;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.tag {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.7rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--semantic-color-text-secondary);
+}
+
+.branchName {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.75rem;
+	color: var(--semantic-color-text-primary);
+}
+
+.dirtyDot {
+	inline-size: 5px;
+	block-size: 5px;
+	border-radius: 9999px;
+	background: #d97706;
+	display: inline-block;
+}
+
+.spacer {
+	flex: 1;
+}
+
+.error {
+	color: var(--semantic-color-text-negative, #dc2626);
+	font-size: 0.74rem;
+}
+
+/* Hover "+" quick-session button injected beside project folder rows in the sidebar. */
+.railPlusSlot {
+	display: inline-flex;
+	align-items: center;
+	margin-inline-start: 2px;
+}
+
+.railPlusBtn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	inline-size: 22px;
+	block-size: 22px;
+	padding: 0;
+	border: 0;
+	border-radius: 5px;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	cursor: pointer;
+	opacity: 0;
+	transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+:global(li:hover) .railPlusBtn,
+:global([data-rail-row]:hover) .railPlusBtn,
+.railPlusBtn:hover,
+.railPlusBtn:focus-visible {
+	opacity: 1;
+}
+
+.railPlusBtn:hover {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--semantic-color-text-primary);
+}
+
+.railPlusBtn svg {
+	inline-size: 14px;
+	block-size: 14px;
+}

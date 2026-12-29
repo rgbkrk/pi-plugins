@@ -1,3 +1,14 @@
+## [0.9.0]
+
+### Added
+
+- **`rgbkrk.worktrees` ("Worktrees"):** fast git worktree isolation for Pi Roam (`plugins/worktrees/`):
+  - **Direct `+` on Project folders in the sidebar:** hover any Project folder and click `+` to jump straight to the New Session screen scoped to that project (instead of the multi-item Things modal).
+  - **`New worktree` toggle on New Session screens:** probes the project folder for git readiness (disabled for non-git folders), lets you optionally type a branch name, and when toggled on provisions a worktree under `~/.pi-worktrees/<repo>/<branch>` with **macOS APFS copy-on-write cloning (`cp -cR`)** for heavy ignored directories (`node_modules`, `.env`, `.env.local`, `.envrc`, or custom `.pi-worktree.json` `{ "clone": [...], "setup": "..." }`).
+  - **Automatic Spotlight exclusion:** writes `.metadata_never_index` and `.noindex` inside `~/.pi-worktrees`.
+  - **Worktree session bar + force-discard cleanup:** sessions inside `~/.pi-worktrees/` show their branch, dirty indicator, and a **Remove worktree** button (with 1-click **Discard changes & remove** when dirty).
+  - Real git + APFS integration tests (`33/33` unit + `1/1` page test passing, `0` `tsc` errors).
+
 ## [0.8.1]
 
 ### Improved

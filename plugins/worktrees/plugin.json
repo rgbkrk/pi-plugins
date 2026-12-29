@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.worktrees",
+	"version": "0.1.0",
+	"title": "Worktrees",
+	"description": "Fast git worktree isolation for Pi Roam sessions and threads: one-click + New Session on project folders, New worktree toggle with APFS copy-on-write cloning (.pi-worktree.json), automatic Spotlight exclusion (.metadata_never_index), and one-click worktree cleanup.",
+	"icon": "account_tree",
+	"requires": ["pi.transcript", "pi.sessions"]
+}

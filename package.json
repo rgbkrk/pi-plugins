@@ -1,6 +1,6 @@
 {
 	"name": "rgbkrk-pi-plugins",
-	"version": "0.8.1",
+	"version": "0.9.0",
 	"type": "module",
 	"chord": {
 		"plugins": ["plugins/*", "!plugins/shared"]
@@ -11,7 +11,8 @@
 		"./ghost-author/contract": "./plugins/ghost-author/contract.ts",
 		"./page-annotate/contract": "./plugins/page-annotate/contract.ts",
 		"./threads/contract": "./plugins/threads/contract.ts",
-		"./voice/contract": "./plugins/voice/contract.ts"
+		"./voice/contract": "./plugins/voice/contract.ts",
+		"./worktrees/contract": "./plugins/worktrees/contract.ts"
 	},
 	"engines": {
 		"node": ">=26.15.1"
