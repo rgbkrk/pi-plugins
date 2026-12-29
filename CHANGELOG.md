@@ -1,3 +1,12 @@
+## [0.9.2]
+
+### Added
+
+- **Global `~/.pi-worktrees/config.json` profiles, `origin/main` fetch, and active worktree UI** (`plugins/worktrees/`):
+  - Reads per-repo config and named profiles (e.g. `nteract pages` vs `nteract`) from global `~/.pi-worktrees/config.json` so no git repo is ever polluted, with an inline profile picker on the New Session screen.
+  - Fetches `origin/main` (8s timeout) before creating worktrees, gracefully falling back to last-known `origin/main` when offline (or `HEAD` if no `origin` remote exists).
+  - Active worktree session bar now displays the worktree path + branch, a one-click **Main checkout** button (`openPath`), and **Remove worktree** / **Discard changes & remove** (`34/34` unit + `1/1` page test passing, `0` `tsc` errors).
+
 ## [0.9.1]
 
 ### Fixed

@@ -84,4 +84,48 @@ describe("rgbkrk.worktrees git + APFS bootstrap", () => {
 			cleanup();
 		}
 	});
+
+	it("loads global ~/.pi-worktrees/config.json profiles without polluting the repo and falls back gracefully when offline", async () => {
+		const { repoDir, wtRoot, cleanup } = initTempGitRepo();
+		try {
+			mkdirSync(wtRoot, { recursive: true });
+			mkdirSync(path.join(repoDir, "apps", "pages", "node_modules", "dep"), { recursive: true });
+			writeFileSync(path.join(repoDir, "apps", "pages", "node_modules", "dep", "x.js"), "1\n", "utf8");
+			writeFileSync(
+				path.join(wtRoot, "config.json"),
+				JSON.stringify({
+					repos: {
+						[repoDir]: {
+							baseRef: "origin/main",
+							profiles: {
+								pages: { label: "nteract pages", clone: ["apps/pages/node_modules", ".env"] },
+								full: { label: "nteract", clone: ["node_modules", ".env"] },
+							},
+						},
+					},
+				}),
+				"utf8",
+			);
+
+			const probed = await probeRepo(repoDir, wtRoot);
+			assert.equal(probed.hasConfig, true);
+			assert.equal(probed.baseRef, "origin/main");
+			assert.equal(probed.profiles.length, 2);
+			assert.equal(probed.profiles[0]?.label, "nteract pages");
+
+			// No origin remote in temp repo -> gracefully falls back to HEAD without throwing.
+			const created = await createWorktree({
+				repoPath: repoDir,
+				branch: "feat/profile-pages",
+				profile: "pages",
+				rootDir: wtRoot,
+			});
+			assert.equal(created.baseRef, "HEAD");
+			assert.deepEqual(created.cloned, ["apps/pages/node_modules", ".env"]);
+			assert.ok(existsSync(path.join(created.path, "apps", "pages", "node_modules", "dep", "x.js")));
+			assert.equal(existsSync(path.join(created.path, "node_modules")), false);
+		} finally {
+			cleanup();
+		}
+	});
 });

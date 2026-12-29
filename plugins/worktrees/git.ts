@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import type { CreateResult, ProbeResult, RemoveResult, WorktreeInfo } from "./contract.ts";
+import type { CreateResult, ProbeResult, RemoveResult, WorktreeInfo, WorktreeProfileSummary } from "./contract.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -35,43 +35,132 @@ export function ensureWorktreesRoot(rootDir: string): void {
 	}
 }
 
-export type RepoWorktreeConfig = {
+export type WorktreeProfileConfig = {
+	readonly label?: string | undefined;
 	readonly clone?: readonly string[] | undefined;
 	readonly setup?: string | undefined;
 };
 
+export type RepoWorktreeConfig = {
+	readonly baseRef?: string | undefined;
+	readonly clone?: readonly string[] | undefined;
+	readonly setup?: string | undefined;
+	readonly profiles?: Readonly<Record<string, WorktreeProfileConfig>> | undefined;
+};
+
+export type GlobalWorktreesConfig = {
+	readonly repos?: Readonly<Record<string, RepoWorktreeConfig>> | undefined;
+};
+
 const AUTO_CLONE_CANDIDATES = ["node_modules", ".env", ".env.local", ".envrc"] as const;
 
-/** Reads optional `<repoRoot>/.pi-worktree.json`, or returns smart auto-detected ignored paths to APFS-clone. */
-export function resolveBootstrapConfig(repoRoot: string): {
+function cleanRelPaths(arr: unknown): string[] {
+	if (!Array.isArray(arr)) return [];
+	return arr.filter((p): p is string => typeof p === "string" && p.trim() !== "" && !path.isAbsolute(p));
+}
+
+function readGlobalRepoConfig(repoRoot: string, rootDir: string): RepoWorktreeConfig | undefined {
+	const globalPath = path.join(rootDir, "config.json");
+	if (!existsSync(globalPath)) return undefined;
+	try {
+		const parsed = JSON.parse(readFileSync(globalPath, "utf8")) as GlobalWorktreesConfig;
+		const repos = parsed.repos;
+		if (!repos || typeof repos !== "object") return undefined;
+		const canonRepo = canonicalPath(repoRoot);
+		for (const [key, cfg] of Object.entries(repos)) {
+			const expanded = key.startsWith("~/") ? path.join(os.homedir(), key.slice(2)) : key;
+			if (canonicalPath(expanded) === canonRepo) return cfg;
+		}
+	} catch {
+		// Ignore malformed global config.
+	}
+	return undefined;
+}
+
+/**
+ * Resolves bootstrap config for `repoRoot`: prefers global `~/.pi-worktrees/config.json` (zero repo pollution,
+ * supports named profiles like `"pages"` vs `"full"`), then optional `<repoRoot>/.pi-worktree.json`, then smart
+ * auto-detected ignored paths (`node_modules`, `.env`, `.env.local`, `.envrc`).
+ */
+export function resolveBootstrapConfig(
+	repoRoot: string,
+	rootDir = defaultWorktreesRoot(),
+	profileId?: string | undefined,
+): {
 	readonly hasConfig: boolean;
+	readonly baseRef: string;
 	readonly clone: readonly string[];
 	readonly setup?: string | undefined;
+	readonly profiles: readonly WorktreeProfileSummary[];
 } {
+	const globalCfg = readGlobalRepoConfig(repoRoot, rootDir);
+	let localCfg: RepoWorktreeConfig | undefined;
 	const configPath = path.join(repoRoot, ".pi-worktree.json");
 	if (existsSync(configPath)) {
 		try {
-			const parsed = JSON.parse(readFileSync(configPath, "utf8")) as RepoWorktreeConfig;
-			const clone = Array.isArray(parsed.clone)
-				? parsed.clone.filter((p): p is string => typeof p === "string" && p.trim() !== "" && !path.isAbsolute(p))
-				: [];
-			return {
-				hasConfig: true,
-				clone,
-				...(typeof parsed.setup === "string" && parsed.setup.trim() !== "" ? { setup: parsed.setup.trim() } : {}),
-			};
+			localCfg = JSON.parse(readFileSync(configPath, "utf8")) as RepoWorktreeConfig;
 		} catch {
-			// Malformed config falls back to auto-detected defaults.
+			// Ignore malformed local config.
 		}
 	}
 
+	const merged = globalCfg ?? localCfg;
+	if (merged) {
+		const profileEntries = merged.profiles ? Object.entries(merged.profiles) : [];
+		const profiles: WorktreeProfileSummary[] = profileEntries.map(([id, p]) => ({
+			id,
+			label: p.label?.trim() || id,
+			clone: cleanRelPaths(p.clone),
+		}));
+		const chosen =
+			(profileId && merged.profiles?.[profileId]) ||
+			(profileEntries.length > 0 ? profileEntries[0]![1] : undefined);
+		const clone = chosen?.clone ? cleanRelPaths(chosen.clone) : cleanRelPaths(merged.clone);
+		const setupRaw = chosen?.setup ?? merged.setup;
+		return {
+			hasConfig: true,
+			baseRef: merged.baseRef?.trim() || "origin/main",
+			clone,
+			...(typeof setupRaw === "string" && setupRaw.trim() !== "" ? { setup: setupRaw.trim() } : {}),
+			profiles,
+		};
+	}
+
 	const detected = AUTO_CLONE_CANDIDATES.filter((rel) => existsSync(path.join(repoRoot, rel)));
-	return { hasConfig: false, clone: detected };
+	return { hasConfig: false, baseRef: "origin/main", clone: detected, profiles: [] };
 }
 
-async function git(cwd: string, args: readonly string[]): Promise<string> {
-	const { stdout } = await execFileAsync("git", args, { cwd, maxBuffer: 4 * 1024 * 1024 });
+async function git(cwd: string, args: readonly string[], timeoutMs = 30_000): Promise<string> {
+	const { stdout } = await execFileAsync("git", args, { cwd, timeout: timeoutMs, maxBuffer: 4 * 1024 * 1024 });
 	return stdout.trim();
+}
+
+/**
+ * Fetches `origin/main` (or configured `baseRef`) with a short timeout so offline / network hiccups gracefully fall
+ * back to the last-known `origin/main` ref (or `HEAD` when no `origin` remote exists).
+ */
+async function resolveStartRef(
+	repoRoot: string,
+	preferredRef: string,
+): Promise<{ readonly ref: string; readonly fetched: boolean }> {
+	let fetched = false;
+	const slashIdx = preferredRef.indexOf("/");
+	if (slashIdx > 0) {
+		const remote = preferredRef.slice(0, slashIdx);
+		const branch = preferredRef.slice(slashIdx + 1);
+		try {
+			await git(repoRoot, ["fetch", "--quiet", remote, branch], 8_000);
+			fetched = true;
+		} catch {
+			// Offline or no remote: fall back cleanly to last-known remote tracking ref or HEAD.
+		}
+	}
+	try {
+		await git(repoRoot, ["rev-parse", "--verify", "--quiet", `${preferredRef}^{commit}`]);
+		return { ref: preferredRef, fetched };
+	} catch {
+		return { ref: "HEAD", fetched };
+	}
 }
 
 export function slugifyBranch(raw: string): string {
@@ -136,28 +225,38 @@ export async function listWorktrees(repoPath: string, rootDir = defaultWorktrees
 
 export async function probeRepo(targetPath: string, rootDir = defaultWorktreesRoot()): Promise<ProbeResult> {
 	if (!existsSync(targetPath)) {
-		return { isGit: false, defaultClonePaths: [], hasConfig: false, worktrees: [] };
+		return { isGit: false, defaultClonePaths: [], profiles: [], hasConfig: false, worktrees: [] };
 	}
 	try {
 		const repoRoot = await git(targetPath, ["rev-parse", "--show-toplevel"]);
+		// If `targetPath` is itself a worktree, resolve the main checkout root via `--git-common-dir`.
+		let mainRoot = repoRoot;
+		try {
+			const commonDir = await git(repoRoot, ["rev-parse", "--git-common-dir"]);
+			mainRoot = canonicalPath(path.resolve(repoRoot, commonDir, ".."));
+		} catch {
+			mainRoot = canonicalPath(repoRoot);
+		}
 		let branch = "";
 		try {
 			branch = await git(repoRoot, ["rev-parse", "--abbrev-ref", "HEAD"]);
 		} catch {
 			branch = "HEAD";
 		}
-		const cfg = resolveBootstrapConfig(repoRoot);
-		const worktrees = await listWorktrees(repoRoot, rootDir);
+		const cfg = resolveBootstrapConfig(mainRoot, rootDir);
+		const worktrees = await listWorktrees(mainRoot, rootDir);
 		return {
 			isGit: true,
-			repoRoot,
+			repoRoot: mainRoot,
 			branch,
+			baseRef: cfg.baseRef,
 			defaultClonePaths: [...cfg.clone],
+			profiles: [...cfg.profiles],
 			hasConfig: cfg.hasConfig,
 			worktrees,
 		};
 	} catch {
-		return { isGit: false, defaultClonePaths: [], hasConfig: false, worktrees: [] };
+		return { isGit: false, defaultClonePaths: [], profiles: [], hasConfig: false, worktrees: [] };
 	}
 }
 
@@ -181,6 +280,7 @@ export async function createWorktree(args: {
 	readonly repoPath: string;
 	readonly branch?: string | undefined;
 	readonly name?: string | undefined;
+	readonly profile?: string | undefined;
 	readonly reuseClean?: boolean | undefined;
 	readonly rootDir?: string | undefined;
 }): Promise<CreateResult> {
@@ -194,15 +294,20 @@ export async function createWorktree(args: {
 	const baseSlug = slugifyBranch(args.branch?.trim() || args.name?.trim() || `wt-${suffix}`);
 	const branchName = args.branch?.trim() ? baseSlug : `pi/${baseSlug}-${suffix}`;
 
+	const cfg = resolveBootstrapConfig(repoRoot, rootDir, args.profile);
+	const start = await resolveStartRef(repoRoot, cfg.baseRef);
+
 	// Optional fast reuse of an existing clean managed worktree for heavy repos.
 	if (args.reuseClean) {
 		const existing = await listWorktrees(repoRoot, rootDir);
 		const reusable = existing.find((w) => w.isManaged && !w.dirty && existsSync(w.path));
 		if (reusable) {
-			await git(reusable.path, ["checkout", "-b", branchName]);
+			await git(reusable.path, ["checkout", "-b", branchName, start.ref]);
 			return {
 				path: reusable.path,
 				branch: branchName,
+				baseRef: start.ref,
+				fetched: start.fetched,
 				repoRoot,
 				cloned: [],
 				reused: true,
@@ -215,10 +320,9 @@ export async function createWorktree(args: {
 	const worktreePath = path.join(rootDir, repoName, folderName);
 	mkdirSync(path.dirname(worktreePath), { recursive: true });
 
-	await git(repoRoot, ["worktree", "add", "-b", branchName, worktreePath]);
+	await git(repoRoot, ["worktree", "add", "-b", branchName, worktreePath, start.ref]);
 
-	// Fast APFS copy-on-write clone of heavy ignored paths (node_modules, .env, or .pi-worktree.json entries).
-	const cfg = resolveBootstrapConfig(repoRoot);
+	// Fast APFS copy-on-write clone of heavy ignored paths (node_modules, .env, or global config.json profile).
 	const cloned: string[] = [];
 	for (const rel of cfg.clone) {
 		const src = path.join(repoRoot, rel);
@@ -233,11 +337,28 @@ export async function createWorktree(args: {
 	return {
 		path: canonicalPath(worktreePath),
 		branch: branchName,
+		baseRef: start.ref,
+		fetched: start.fetched,
 		repoRoot,
 		cloned,
 		reused: false,
 		durationMs: Date.now() - startedAt,
 	};
+}
+
+/** Opens a local folder path in Finder (macOS) or file manager so the user can jump straight to the main checkout. */
+export async function openLocalFolder(folderPath: string): Promise<boolean> {
+	if (!existsSync(folderPath)) return false;
+	try {
+		if (process.platform === "darwin") {
+			await execFileAsync("open", [folderPath]);
+			return true;
+		}
+		await execFileAsync("xdg-open", [folderPath]);
+		return true;
+	} catch {
+		return false;
+	}
 }
 
 export async function removeWorktree(args: {

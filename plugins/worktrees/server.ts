@@ -2,7 +2,7 @@
 
 import { allow, constant, defineFacet, deny } from "@earendil-works/pi-roam/v1";
 import { WorktreesService } from "./contract.ts";
-import { createWorktree, listWorktrees, probeRepo, removeWorktree } from "./git.ts";
+import { createWorktree, listWorktrees, openLocalFolder, probeRepo, removeWorktree } from "./git.ts";
 
 const DENIED = deny("worktrees: only a signed-in person or agent may manage worktrees");
 
@@ -14,6 +14,7 @@ export default defineFacet((host) => {
 			create: async (args) => createWorktree(args),
 			list: async ({ repoPath }) => ({ worktrees: await listWorktrees(repoPath) }),
 			remove: async ({ path, force }) => removeWorktree({ path, force }),
+			openPath: async ({ path }) => ({ ok: await openLocalFolder(path) }),
 		}),
 		{
 			admit: (_params, principal) => {

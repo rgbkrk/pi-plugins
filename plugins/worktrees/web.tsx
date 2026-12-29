@@ -211,12 +211,14 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 	const [probe, setProbe] = useState<ProbeResult | null>(null);
 	const [enabled, setEnabled] = useState(false);
 	const [branch, setBranch] = useState("");
+	const [profileId, setProfileId] = useState<string>("");
 	const [error, setError] = useState<string | null>(null);
 
 	useEffect(() => {
 		if (!folderPath || svcHold.kind !== "ready") {
 			setProbe(null);
 			setEnabled(false);
+			setProfileId("");
 			return;
 		}
 		let cancelled = false;
@@ -225,6 +227,7 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 			.then((res) => {
 				if (!cancelled && res.kind === "done") {
 					setProbe(res.value);
+					setProfileId(res.value.profiles[0]?.id ?? "");
 					if (!res.value.isGit) setEnabled(false);
 				}
 			});
@@ -233,8 +236,32 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 		};
 	}, [folderPath, svcHold, svcAction]);
 
-	const latest = useRef({ enabled, branch, folderPath, folderMachine, defaults, maker, makeAction, svcHold, svcAction, links });
-	latest.current = { enabled, branch, folderPath, folderMachine, defaults, maker, makeAction, svcHold, svcAction, links };
+	const latest = useRef({
+		enabled,
+		branch,
+		profileId,
+		folderPath,
+		folderMachine,
+		defaults,
+		maker,
+		makeAction,
+		svcHold,
+		svcAction,
+		links,
+	});
+	latest.current = {
+		enabled,
+		branch,
+		profileId,
+		folderPath,
+		folderMachine,
+		defaults,
+		maker,
+		makeAction,
+		svcHold,
+		svcAction,
+		links,
+	};
 
 	useEffect(() => {
 		if (!enabled) {
@@ -254,6 +281,7 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 					{
 						repoPath,
 						...(cur.branch.trim() !== "" ? { branch: cur.branch.trim() } : {}),
+						...(cur.profileId !== "" ? { profile: cur.profileId } : {}),
 					},
 					ctx,
 				),
@@ -304,6 +332,20 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 				<span>{t("newWorktree")}</span>
 			</label>
 			{!isGit && probe !== null ? <span className={styles.meta}>{t("notGitRepo")}</span> : null}
+			{isGit && enabled && probe && probe.profiles.length > 0 ? (
+				<select
+					aria-label="Worktree profile"
+					className={styles.profileSelect}
+					onChange={(e) => setProfileId(e.target.value)}
+					value={profileId}
+				>
+					{probe.profiles.map((p) => (
+						<option key={p.id} value={p.id}>
+							{p.label}
+						</option>
+					))}
+				</select>
+			) : null}
 			{isGit && enabled ? (
 				<input
 					aria-label={t("branchPlaceholder")}
@@ -314,8 +356,12 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 					value={branch}
 				/>
 			) : null}
+			{isGit && probe?.baseRef ? <span className={styles.meta}>from {probe.baseRef}</span> : null}
 			{isGit && probe && probe.defaultClonePaths.length > 0 ? (
-				<span className={styles.meta}>APFS clone: {probe.defaultClonePaths.join(", ")}</span>
+				<span className={styles.meta}>
+					clone:{" "}
+					{(probe.profiles.find((p) => p.id === profileId)?.clone ?? probe.defaultClonePaths).join(", ")}
+				</span>
 			) : null}
 			{error ? <span className={styles.error}>{error}</span> : null}
 		</div>
@@ -337,6 +383,7 @@ function WorktreeActiveSessionBar({ session }: { readonly session: SessionId }) 
 	const svcAction = useAction(svcHold.kind === "ready" ? svcHold.held : undefined);
 
 	const [branch, setBranch] = useState<string>("");
+	const [repoRoot, setRepoRoot] = useState<string>("");
 	const [dirty, setDirty] = useState(false);
 	const [confirmDirty, setConfirmDirty] = useState(false);
 	const [removing, setRemoving] = useState(false);
@@ -351,6 +398,7 @@ function WorktreeActiveSessionBar({ session }: { readonly session: SessionId }) 
 			.then((res) => {
 				if (!cancelled && res.kind === "done" && res.value.isGit) {
 					setBranch(res.value.branch ?? "");
+					setRepoRoot(res.value.repoRoot ?? "");
 					const selfWt = res.value.worktrees.find((w) => w.path === wtPath);
 					setDirty(selfWt?.dirty ?? false);
 				}
@@ -359,6 +407,11 @@ function WorktreeActiveSessionBar({ session }: { readonly session: SessionId }) 
 			cancelled = true;
 		};
 	}, [isManagedPath, wtPath, svcHold, svcAction]);
+
+	const onOpenMain = useCallback(() => {
+		if (!repoRoot || svcHold.kind !== "ready") return;
+		void svcAction.overlap((ctx) => svcHold.held.plain.openPath({ path: repoRoot }, ctx));
+	}, [repoRoot, svcHold, svcAction]);
 
 	const onRemove = useCallback(async () => {
 		if (!wtPath || svcHold.kind !== "ready" || removing) return;
@@ -384,12 +437,16 @@ function WorktreeActiveSessionBar({ session }: { readonly session: SessionId }) 
 		}
 	}, [wtPath, svcHold, svcAction, removing, dirty, confirmDirty]);
 
-	if (!isManagedPath) return null;
+	if (!isManagedPath || !wtPath) return null;
+	const shortPath = wtPath.replace(/^\/Users\/[^/]+/, "~");
 
 	return (
 		<div className={styles.bar} data-worktree-active-bar="">
 			<span className={styles.tag}>{t("worktreeLabel")}</span>
-			<span className={styles.branchName}>{branch || wtPath}</span>
+			<span className={styles.branchName}>{branch || shortPath}</span>
+			<span className={styles.pathMeta} title={wtPath}>
+				{shortPath}
+			</span>
 			{dirty && !removed ? (
 				<>
 					<span className={styles.dirtyDot} />
@@ -397,6 +454,11 @@ function WorktreeActiveSessionBar({ session }: { readonly session: SessionId }) 
 				</>
 			) : null}
 			<span className={styles.spacer} />
+			{repoRoot ? (
+				<Button density="compact" hierarchy="tertiary" onClick={onOpenMain} title={repoRoot}>
+					{t("openMain")}
+				</Button>
+			) : null}
 			{removed ? (
 				<span className={styles.meta}>{t("removed")}</span>
 			) : (

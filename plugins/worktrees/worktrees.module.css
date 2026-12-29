@@ -53,6 +53,26 @@
 	border-color: var(--semantic-color-text-primary);
 }
 
+.profileSelect {
+	padding: 3px 8px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.74rem;
+}
+
+.pathMeta {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.7rem;
+	color: var(--semantic-color-text-secondary);
+	max-inline-size: 240px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .meta {
 	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
 	font-size: 0.71rem;
