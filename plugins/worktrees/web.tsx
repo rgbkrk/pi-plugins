@@ -29,10 +29,10 @@ const NO_READ = [] as const;
 const EMPTY_PARAMS = {} as const;
 const AGENT_LOC_READ = ["location", "settings", "main"] as const;
 
-/** Shared start-session hook so `rgbkrk.composer` can create the session inside a fresh worktree when toggled ON. */
+/** Shared start-session hook so `rgbkrk.composer` provisions a fresh worktree before `StartComposer` sends. */
 export type StartWorktreeHook = (args: {
 	readonly workspace: WorkspaceId;
-}) => Promise<SessionId | null>;
+}) => Promise<{ readonly machine: string; readonly folder: string } | null>;
 
 const START_HOOK_KEY = Symbol.for("rgbkrk.worktrees.start-hook.v1");
 
@@ -271,9 +271,8 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 		}
 		const hook: StartWorktreeHook = async () => {
 			const cur = latest.current;
-			if (!cur.folderPath || !cur.folderMachine || !cur.maker || cur.svcHold.kind !== "ready") return null;
+			if (!cur.folderPath || !cur.folderMachine || cur.svcHold.kind !== "ready") return null;
 			const svcHeld = cur.svcHold.held;
-			const maker = cur.maker;
 			const repoPath = cur.folderPath;
 			const machine = cur.folderMachine;
 			setCreating(true);
@@ -293,27 +292,7 @@ function WorktreeNewSessionBar({ workspace }: { readonly workspace: WorkspaceId 
 					setError(createdWt.error);
 					return null;
 				}
-				const createdWs = await cur.makeAction.overlap((ctx) =>
-					maker.makeWorkspace(
-						{
-							kind: SessionWorkspace.name,
-							name: "New session",
-							input: {
-								...(cur.defaults?.model ? { model: cur.defaults.model } : {}),
-								location: { kind: "folder", location: { machine, folder: createdWt.value.path } },
-								nameFromFirstMessage: true,
-							},
-						},
-						ctx,
-					),
-				);
-				if (createdWs.kind === "failed") {
-					setError(createdWs.error);
-					return null;
-				}
-				const newSession = sessionOf(createdWs.value.workspace);
-				cur.links.open({ kind: "workspace", workspace: newSession });
-				return newSession;
+				return { machine, folder: createdWt.value.path };
 			} finally {
 				setCreating(false);
 			}

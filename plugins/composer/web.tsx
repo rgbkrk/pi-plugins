@@ -27,7 +27,7 @@ import {
 	preferenceView,
 	usePreference,
 } from "@earendil-works/pi-roam/v1/web/preferences";
-import { useMainConversation } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useMainConversation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type Attach,
 	type AttachReport,
@@ -107,6 +107,7 @@ type PendingHandedSend = {
 	readonly session: SessionId;
 	readonly parts: readonly SendPart[];
 	readonly how: SendHow;
+	readonly worktreeLocation?: { readonly machine: string; readonly folder: string } | undefined;
 };
 
 let handedQueue: readonly PendingHandedSend[] = [];
@@ -160,6 +161,8 @@ function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
 
 	const wsHold = useWorkspace(item.session, NO_READ);
 	const wsAction = useAction(wsHold.kind === "ready" ? wsHold.held : undefined);
+	const agentHold = useSessionAgent(item.session, NO_READ);
+	const agentAction = useAction(agentHold.kind === "ready" ? agentHold.held : undefined);
 	const refinerHold = useHeld(ComposerRefiner, EMPTY_REFINER_PARAMS, NO_READ);
 	const refinerAction = useAction(refinerHold.kind === "ready" ? refinerHold.held : undefined);
 
@@ -167,19 +170,44 @@ function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
 	const namedRef = useRef(false);
 	const [sentDone, setSentDone] = useState(false);
 
-	// 1. Deliver the first message immediately as soon as the session's main conversation is ready.
+	// 1. If a fresh worktree was provisioned, move the session's location to it FIRST (preserving the exact model
+	//    and thinking level chosen on the New Session screen!), then deliver the first message.
 	useEffect(() => {
 		if (sender === undefined || sentRef.current) return;
+		if (item.worktreeLocation !== undefined && agentHold.kind === "loading") return;
 		sentRef.current = true;
-		void overlap((ctx) =>
-			sender.submit(
-				{ parts: [...item.parts], whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
-				ctx,
-			),
-		).finally(() => {
-			setSentDone(true);
-		});
-	}, [sender, overlap, item]);
+		void (async () => {
+			try {
+				if (
+					item.worktreeLocation !== undefined &&
+					agentHold.kind === "ready" &&
+					agentHold.held.can.configure !== undefined
+				) {
+					const cfg = agentHold.held.can.configure;
+					const targetLoc = item.worktreeLocation;
+					await agentAction.overlap((ctx) =>
+						cfg.moveLocation(
+							{
+								location: {
+									machine: targetLoc.machine as never,
+									folder: targetLoc.folder,
+								},
+							},
+							ctx,
+						),
+					);
+				}
+				await overlap((ctx) =>
+					sender.submit(
+						{ parts: [...item.parts], whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
+						ctx,
+					),
+				);
+			} finally {
+				setSentDone(true);
+			}
+		})();
+	}, [sender, overlap, agentHold, agentAction, item]);
 
 	// 2. After the first message lands (so server-side `nameFromFirstMessage` can't overwrite us) and both
 	//    `ComposerRefiner` and `Workspace` holds are ready, generate a concise topical title and rename the session.
@@ -490,14 +518,45 @@ export function WordgardComposer(props: ComposerProps) {
 			curProps.notice?.onClose();
 			setError(null);
 
-			// Outside a session (StartComposer / New Session screen), if `rgbkrk.worktrees` has "New worktree" toggled
-			// ON for this workspace, provision the APFS-cloned worktree and create the session directly inside it.
+			// Outside a session (StartComposer / New Session screen): if `rgbkrk.worktrees` has "New worktree" toggled
+			// ON, provision the APFS-cloned worktree first, then let `StartComposer` create the session natively so the
+			// user's chosen model, thinking level, and privacy settings are 100% preserved, and move its folder before
+			// delivering the first message.
 			if (curProps.where.session === undefined) {
 				const startWorktree = getStartWorktreeHook(curProps.where.workspace);
+				const dispatchStart = (worktreeLocation?: { readonly machine: string; readonly folder: string }) => {
+					let handed = false;
+					const handOver: HandOver = (session) => {
+						if (handed) return;
+						handed = true;
+						enqueueHandedSend({
+							id: crypto.randomUUID(),
+							session,
+							parts: sendParts,
+							how,
+							...(worktreeLocation ? { worktreeLocation } : {}),
+						});
+					};
+					void curOverlap((ctx) => curProps.send(sendParts, how, ctx, handOver)).then((result) => {
+						if (handed) return;
+						if (result.kind === "failed") {
+							setError(result.error);
+							const curWg = editorRef.current;
+							if (curWg !== null && isDocEmpty(curWg.state.doc)) {
+								curWg.dispatch({
+									changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.content },
+								});
+								saveDraft(curProps.draft, prevDoc);
+								setEmpty(false);
+							}
+						}
+					});
+				};
+
 				if (startWorktree !== undefined) {
-					void startWorktree({ workspace: curProps.where.workspace }).then((session) => {
-						if (session !== null) {
-							enqueueHandedSend({ id: crypto.randomUUID(), session, parts: sendParts, how });
+					void startWorktree({ workspace: curProps.where.workspace }).then((wtLoc) => {
+						if (wtLoc !== null) {
+							dispatchStart(wtLoc);
 						} else {
 							const curWg = editorRef.current;
 							if (curWg !== null && isDocEmpty(curWg.state.doc)) {
@@ -511,26 +570,8 @@ export function WordgardComposer(props: ComposerProps) {
 					});
 					return;
 				}
-				let handed = false;
-				const handOver: HandOver = (session) => {
-					if (handed) return;
-					handed = true;
-					enqueueHandedSend({ id: crypto.randomUUID(), session, parts: sendParts, how });
-				};
-				void curOverlap((ctx) => curProps.send(sendParts, how, ctx, handOver)).then((result) => {
-					if (handed) return;
-					if (result.kind === "failed") {
-						setError(result.error);
-						const curWg = editorRef.current;
-						if (curWg !== null && isDocEmpty(curWg.state.doc)) {
-							curWg.dispatch({
-								changes: { from: 0, to: curWg.state.doc.length, insert: prevDoc.content },
-							});
-							saveDraft(curProps.draft, prevDoc);
-							setEmpty(false);
-						}
-					}
-				});
+
+				dispatchStart();
 				return;
 			}
 

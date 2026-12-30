@@ -1,3 +1,9 @@
+## [0.12.1]
+
+### Fixed
+
+- **New Worktree sessions preserve chosen model & thinking level** (`plugins/worktrees/web.tsx`, `plugins/composer/web.tsx`): instead of bypassing `StartComposer` with `defaults.model` (which silently reverted custom picks like `splash-local` back to the workspace default), `rgbkrk.worktrees` now provisions the worktree first, lets `StartComposer` create the session natively with your exact chosen model/thinking/privacy, and moves the session's folder into the new worktree via `AgentKind.can.configure.moveLocation` before the first message is delivered.
+
 ## [0.12.0]
 
 ### Added
