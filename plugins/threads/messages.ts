@@ -22,6 +22,8 @@ export const messages = threadsPlugin.messages({
 		threadsHeading: "Threads",
 		working: "working",
 		unread: "unread",
+		copySessionLink: "Copy session link",
+		copySessionId: "Copy session ID",
 	},
 	de: {
 		paneTitle: "Thread",
@@ -42,5 +44,7 @@ export const messages = threadsPlugin.messages({
 		threadsHeading: "Threads",
 		working: "arbeitet",
 		unread: "ungelesen",
+		copySessionLink: "Sitzungslink kopieren",
+		copySessionId: "Sitzungs-ID kopieren",
 	},
 });

@@ -14,6 +14,7 @@ import {
 	type Command,
 	command,
 	createPortal,
+	LinkIcon,
 	pageHold,
 	type RouteShape,
 	useAction,
@@ -25,6 +26,7 @@ import {
 	useWorkspace,
 	plugin as webPlugin,
 } from "@earendil-works/pi-roam/v1/web";
+import { CodingRailActions, type RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMainConversation, useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	AttachDrop,
@@ -422,10 +424,68 @@ function ThreadSeedRunner({ item }: { readonly item: PendingThreadSeed }) {
 	return null;
 }
 
+function copyText(text: string): Promise<void> {
+	if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
+		return navigator.clipboard.writeText(text);
+	}
+	return Promise.resolve();
+}
+
+function sessionUrlOf(session: SessionId): string {
+	if (typeof document !== "undefined") {
+		for (const a of document.querySelectorAll<HTMLAnchorElement>("nav a[href]")) {
+			const href = a.getAttribute("href");
+			if (href && href.includes(session)) {
+				return new URL(href, window.location.origin).href;
+			}
+		}
+	}
+	if (typeof window !== "undefined") {
+		return `${window.location.origin}/${session}`;
+	}
+	return session;
+}
+
+function CopyIdIcon() {
+	return (
+		<svg aria-hidden="true" fill="none" height="16" stroke="currentColor" strokeWidth="1.7" viewBox="0 0 24 24" width="16">
+			<rect height="13" rx="2" width="13" x="9" y="9" />
+			<path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+		</svg>
+	);
+}
+
+const isSessionRow = (row: RailRow): boolean =>
+	row.kind === "workspace" && row.workspaceKind === SessionWorkspace.name;
+
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, StartThreadCommand);
 	pageHold(self, ThreadSeedHold);
+	self.contribute(CodingRailActions, [
+		{
+			id: threadsPlugin.id("copy-session-link"),
+			title: messages.message("copySessionLink"),
+			order: 72,
+			icon: LinkIcon,
+			appliesTo: isSessionRow,
+			run: async (row) => {
+				if (row.kind !== "workspace") return;
+				await copyText(sessionUrlOf(row.workspace as SessionId));
+			},
+		},
+		{
+			id: threadsPlugin.id("copy-session-id"),
+			title: messages.message("copySessionId"),
+			order: 73,
+			icon: CopyIdIcon,
+			appliesTo: isSessionRow,
+			run: async (row) => {
+				if (row.kind !== "workspace") return;
+				await copyText(row.workspace);
+			},
+		},
+	]);
 	self.contribute(SessionParts, [
 		sidePart({
 			token: ThreadPane,

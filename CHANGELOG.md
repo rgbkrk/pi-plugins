@@ -1,3 +1,9 @@
+## [0.11.5]
+
+### Added
+
+- **Right-click / `…` session menu: Copy session link & Copy session ID** (`plugins/threads/web.tsx`): contributed native `CodingRailActions` entries (between *Share…* and *Settings*) on every session row in Pi Roam's sidebar to copy the canonical persistent session URL or raw session UUID.
+
 ## [0.11.4]
 
 ### Fixed
