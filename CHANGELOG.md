@@ -1,3 +1,9 @@
+## [0.11.4]
+
+### Fixed
+
+- **Automatic session naming race condition** (`plugins/composer/web.tsx`): split `HandedSendRunner` into two effects so naming waits for both `sender.submit` to land (preventing `nameFromFirstMessage` from overwriting our title) and `ComposerRefiner` / `Workspace` holds to become ready instead of bailing out while `loading`.
+
 ## [0.11.3]
 
 ### Improved

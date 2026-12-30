@@ -164,47 +164,58 @@ function HandedSendRunner({ item }: { readonly item: PendingHandedSend }) {
 	const refinerAction = useAction(refinerHold.kind === "ready" ? refinerHold.held : undefined);
 
 	const sentRef = useRef(false);
-	const latest = useRef({ wsHold, wsAction, refinerHold, refinerAction });
-	latest.current = { wsHold, wsAction, refinerHold, refinerAction };
+	const namedRef = useRef(false);
+	const [sentDone, setSentDone] = useState(false);
 
+	// 1. Deliver the first message immediately as soon as the session's main conversation is ready.
 	useEffect(() => {
 		if (sender === undefined || sentRef.current) return;
 		sentRef.current = true;
-
-		const plainPrompt = item.parts
-			.map((p) => (typeof p === "string" ? p : `@${p.label}`))
-			.join("")
-			.trim();
-
-		const sendTask = overlap((ctx) =>
+		void overlap((ctx) =>
 			sender.submit(
 				{ parts: [...item.parts], whenBusy: item.how.whenBusy, to: item.how.to, requestId: item.id },
 				ctx,
 			),
-		);
-
-		const nameTask = (async () => {
-			if (plainPrompt.length < 4) return;
-			const cur = latest.current;
-			if (cur.refinerHold.kind !== "ready") return;
-			const refinerHeld = cur.refinerHold.held;
-			const res = await cur.refinerAction.overlap((ctx) =>
-				refinerHeld.plain.nameSession({ prompt: plainPrompt.slice(0, 4_000) }, ctx),
-			);
-			if (res.kind !== "done" || !res.value.title) return;
-			const title = res.value.title;
-			// Wait briefly for `wsHold` if still loading, then rename the newly created session cleanly.
-			const after = latest.current;
-			if (after.wsHold.kind === "ready" && after.wsHold.held.can.rename !== undefined) {
-				const renamer = after.wsHold.held.can.rename;
-				await after.wsAction.overlap((ctx) => renamer.setName({ name: title }, ctx));
-			}
-		})();
-
-		void Promise.allSettled([sendTask, nameTask]).finally(() => {
-			removeHandedSend(item.id);
+		).finally(() => {
+			setSentDone(true);
 		});
 	}, [sender, overlap, item]);
+
+	// 2. After the first message lands (so server-side `nameFromFirstMessage` can't overwrite us) and both
+	//    `ComposerRefiner` and `Workspace` holds are ready, generate a concise topical title and rename the session.
+	useEffect(() => {
+		if (!sentDone || namedRef.current) return;
+		const plainPrompt = item.parts
+			.map((p) => (typeof p === "string" ? p : `@${p.label}`))
+			.join("")
+			.trim();
+		if (plainPrompt.length < 4) {
+			namedRef.current = true;
+			removeHandedSend(item.id);
+			return;
+		}
+		if (refinerHold.kind === "loading" || wsHold.kind === "loading") return;
+		namedRef.current = true;
+		if (refinerHold.kind !== "ready" || wsHold.kind !== "ready" || wsHold.held.can.rename === undefined) {
+			removeHandedSend(item.id);
+			return;
+		}
+		const refinerHeld = refinerHold.held;
+		const renamer = wsHold.held.can.rename;
+		void (async () => {
+			try {
+				const res = await refinerAction.overlap((ctx) =>
+					refinerHeld.plain.nameSession({ prompt: plainPrompt.slice(0, 4_000) }, ctx),
+				);
+				if (res.kind === "done" && res.value.title) {
+					const title = res.value.title;
+					await wsAction.overlap((ctx) => renamer.setName({ name: title }, ctx));
+				}
+			} finally {
+				removeHandedSend(item.id);
+			}
+		})();
+	}, [sentDone, refinerHold, wsHold, refinerAction, wsAction, item]);
 
 	return null;
 }
