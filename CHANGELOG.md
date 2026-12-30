@@ -1,3 +1,12 @@
+## [0.12.0]
+
+### Added
+
+- **`rgbkrk.fork-edit` ("Fork & Edit"):** counterfactual session forking with editable assistant thoughts and messages (`plugins/fork-edit/`):
+  - Right-click any session in the sidebar → **Fork & edit history** (or run **`⌘K` → Fork & Edit: Edit history and fork session**) to open the dockable **Fork & Edit** side pane.
+  - Edit any prior `user` or `assistant` turn's **`Thinking`** and **`Message`** blocks, and optionally set a **`Fork through here`** cutoff to rewind past later turns.
+  - Clicking **Fork with edits** creates a new `SessionWorkspace` in the same project (inheriting model & folder/worktree), snapshots the parent's `store.sqlite` safely via SQLite `VACUUM INTO`, patches `"pi.harness.durable:entries"` (stripping cryptographic thinking signatures on edited thoughts), and opens the forked session without mutating the original (`44/44` unit + `1/1` page test passing, `0` `tsc` errors).
+
 ## [0.11.5]
 
 ### Added

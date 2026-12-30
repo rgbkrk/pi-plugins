@@ -1,0 +1,165 @@
+/* Calm, hairline-divided NYTimes/nteract styling for Fork & Edit side pane following kyle-ui craft. */
+
+.pane {
+	height: 100%;
+	display: flex;
+	flex-direction: column;
+	min-block-size: 0;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+}
+
+.header {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 10px;
+	padding: 10px 14px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	flex: none;
+}
+
+.headerLeft {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.title {
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.88rem;
+	font-weight: 600;
+}
+
+.subtitle {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.71rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+.headerActions {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	flex: none;
+}
+
+.error {
+	margin: 0;
+	padding: 8px 14px;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-negative, #dc2626);
+	font: var(--semantic-typography-ui-secondary);
+	font-size: 0.76rem;
+}
+
+.list {
+	flex: 1;
+	min-block-size: 0;
+	overflow-y: auto;
+	padding: 0 14px 20px;
+}
+
+.empty {
+	padding: 20px 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.turn {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+	padding: 12px 0;
+	border-bottom: 1px solid var(--semantic-color-border-secondary);
+}
+
+.turnCut {
+	opacity: 0.42;
+}
+
+.turnHead {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+}
+
+.turnMeta {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.7rem;
+	font-variant-numeric: tabular-nums;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--semantic-color-text-secondary);
+}
+
+.roleUser {
+	color: var(--semantic-color-text-primary);
+	font-weight: 600;
+}
+
+.roleAssistant {
+	color: #5b21b6;
+	font-weight: 600;
+}
+
+:global(html[data-color-scheme="dark"]) .roleAssistant {
+	color: #c4b5fd;
+}
+
+@media (prefers-color-scheme: dark) {
+	:global(html:not([data-color-scheme="light"])) .roleAssistant {
+		color: #c4b5fd;
+	}
+}
+
+.partBlock {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.partLabel {
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.68rem;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--semantic-color-text-secondary);
+}
+
+.editor {
+	inline-size: 100%;
+	min-block-size: 64px;
+	padding: 8px 10px;
+	border: 1px solid var(--semantic-color-border-primary);
+	border-radius: 6px;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	font-size: 0.82rem;
+	line-height: 1.48;
+	resize: vertical;
+	box-sizing: border-box;
+}
+
+.editorThinking {
+	background: var(--semantic-color-background-surface);
+	font-family: ui-monospace, SFMono-Regular, SF Mono, Menlo, monospace;
+	font-size: 0.76rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.editorEdited {
+	border-color: #7c3aed;
+}
+
+.editor:focus {
+	outline: none;
+	border-color: var(--semantic-color-text-primary);
+}

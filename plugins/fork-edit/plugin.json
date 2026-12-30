@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "rgbkrk.fork-edit",
+	"version": "0.1.0",
+	"title": "Fork & Edit",
+	"description": "Fork any Pi Roam session and edit prior assistant thoughts and messages (or rewind to an earlier turn) without mutating the original session.",
+	"icon": "edit_note",
+	"requires": ["pi.transcript", "pi.sessions", "pi.coding"]
+}

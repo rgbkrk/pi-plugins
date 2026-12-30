@@ -1,6 +1,6 @@
 {
 	"name": "rgbkrk-pi-plugins",
-	"version": "0.11.5",
+	"version": "0.12.0",
 	"type": "module",
 	"chord": {
 		"plugins": ["plugins/*", "!plugins/shared"]
@@ -8,6 +8,7 @@
 	"exports": {
 		"./add-to-chat/contract": "./plugins/add-to-chat/contract.ts",
 		"./composer/contract": "./plugins/composer/contract.ts",
+		"./fork-edit/contract": "./plugins/fork-edit/contract.ts",
 		"./ghost-author/contract": "./plugins/ghost-author/contract.ts",
 		"./page-annotate/contract": "./plugins/page-annotate/contract.ts",
 		"./threads/contract": "./plugins/threads/contract.ts",
